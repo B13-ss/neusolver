@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="description" content="NeuSolver NOVA Route — Multi-modal logistics optimization uniting electric trucks, cargo aircraft, tandem drones, and fuel fleets with first-principles physics and independent auditing." />
+  <meta property="og:title" content="NeuSolver — Every road, sky, and watt. Orchestrated." />
+  <meta property="og:description" content="Multi-modal logistics optimization with real-world OSRM routing, 4D airspace deconfliction, and independent auditing." />
+  <title>NeuSolver — NOVA Route</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Plus Jakarta Sans', 'IBM Plex Sans Arabic', 'system-ui', 'sans-serif'],
+            sans: ['DM Sans', 'IBM Plex Sans Arabic', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            ink: '#101828',
+            muted: '#475467',
+            subtle: '#667085',
+            mist: '#F5F5F7',
+            obsidian: '#0A0F1C',
+            brand: '#1769E8',
+            brandHover: '#1054C2',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+      background-color: #FFFFFF;
+      color: #101828;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    html[dir="rtl"] body {
+      font-family: 'IBM Plex Sans Arabic', 'DM Sans', system-ui, sans-serif;
+    }
+    .balance { text-wrap: balance; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .reveal {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1), transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .reveal { opacity: 1; transform: none; transition: none; }
+    }
+    .lang-picker {
+      appearance: none;
+      background-image: linear-gradient(45deg, transparent 50%, #667085 50%), linear-gradient(135deg, #667085 50%, transparent 50%);
+      background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+      padding-right: 28px;
+      padding-left: 12px;
+    }
+    html[dir="rtl"] .lang-picker {
+      background-position: 14px 52%, 9px 52%;
+      padding-left: 28px;
+      padding-right: 12px;
+    }
+  </style>
+</head>
+<body class="bg-white text-ink antialiased overflow-x-hidden">
+
+  <!-- Strict 3-Zone Top Bar -->
+  <header class="sticky top-0 z-50 h-16 bg-white/85 backdrop-blur-md border-b border-neutral-200/80">
+    <div class="max-w-[1240px] mx-auto h-full px-6 flex items-center justify-between gap-6">
+      <!-- Zone 1: Clean Single-Line Wordmark -->
+      <a href="#overview" class="flex items-center gap-2.5 font-display font-bold text-[17px] tracking-tight text-ink whitespace-nowrap shrink-0">
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path d="M8 31V9l24 22V9" stroke="#1769E8" stroke-width="3.8" stroke-linecap="square" />
+          <path d="M8 9c8-5 19-4 24 2" stroke="#101828" stroke-width="2.1" stroke-linecap="round" />
+        </svg>
+        NeuSolver
+      </a>
+
+      <!-- Zone 2: 4 Concise Single-Line Links -->
+      <nav class="hidden md:flex items-center gap-8 text-[13px] font-medium text-muted">
+        <a href="#overview" data-i18n="nav_overview" class="hover:text-ink transition-colors whitespace-nowrap shrink-0">Overview</a>
+        <a href="#fleet" data-i18n="nav_fleet" class="hover:text-ink transition-colors whitespace-nowrap shrink-0">Fleet</a>
+        <a href="#physics" data-i18n="nav_physics" class="hover:text-ink transition-colors whitespace-nowrap shrink-0">Physics</a>
+        <a href="/studio" data-i18n="nav_studio" class="hover:text-ink transition-colors whitespace-nowrap shrink-0">Studio</a>
+      </nav>
+
+      <!-- Zone 3: 1 Primary CTA -->
+      <a id="navCta" href="/studio" data-i18n="nav_signup" class="px-4 py-2 rounded-full bg-ink hover:bg-slate-800 text-white text-[13px] font-medium transition-colors whitespace-nowrap shrink-0">
+        Sign Up
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======================== HERO ======================== -->
+    <section id="overview" class="pt-16 sm:pt-24 pb-16 sm:pb-24 px-6 bg-white">
+      <div class="max-w-[1120px] mx-auto text-center">
+        <!-- Quiet metadata row + Language Switcher -->
+        <div class="flex flex-wrap items-center justify-center gap-4 mb-8">
+          <span data-i18n="hero_eyebrow" class="text-[12px] font-mono font-medium tracking-[0.08em] uppercase text-subtle">NOVA Route v1.1.0</span>
+          <span class="h-3.5 w-px bg-neutral-300" aria-hidden="true"></span>
+          <label class="sr-only" for="heroLangSelect">Language</label>
+          <select id="heroLangSelect" data-lang-select class="lang-picker h-8 rounded-full border border-neutral-200 bg-white text-[12px] font-medium text-ink hover:border-neutral-400 focus:outline-none focus:border-brand cursor-pointer transition-colors"></select>
+        </div>
+
+        <h1 data-i18n="hero_title" class="balance font-display font-bold tracking-[-0.035em] text-ink leading-[1.05]" style="font-size: clamp(2.5rem, 5.4vw, 4.75rem);">
+          Every road, sky, and watt. Orchestrated.
+        </h1>
+
+        <p data-i18n="hero_subtitle" class="balance max-w-[680px] mx-auto mt-6 text-[17px] sm:text-[19px] leading-[1.55] text-muted font-normal">
+          Multi-modal logistics optimization uniting electric trucks, fuel fleets, cargo aircraft, and tandem drones inside one independently audited workspace.
+        </p>
+
+        <div class="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <button id="heroSignUpBtn" type="button" data-i18n="hero_cta_primary" class="px-7 py-3.5 rounded-full bg-brand hover:bg-brandHover text-white text-[15px] font-semibold transition-all shadow-sm hover:shadow whitespace-nowrap cursor-pointer">
+            Start Free with Google
+          </button>
+          <a href="#fleet" data-i18n="hero_cta_secondary" class="px-5 py-3.5 text-[15px] font-medium text-ink hover:text-brand transition-colors whitespace-nowrap">
+            Explore Architecture
+          </a>
+        </div>
+        <p id="authFeedback" class="hidden mt-4 text-[13px] text-red-600 font-medium"></p>
+
+        <figure class="mt-14 sm:mt-20">
+          <div class="aspect-[16/9] w-full rounded-[24px] overflow-hidden bg-slate-100 border border-neutral-200/80">
+            <img
+              src="/assets/showcase/hero-logistics.jpg"
+              alt="Electric freight truck crossing an alpine highway bridge at dawn"
+              class="w-full h-full object-cover"
+              loading="eager"
+            />
+          </div>
+          <figcaption data-i18n="hero_caption" class="mt-4 text-[12px] tracking-[0.04em] text-subtle">
+            Solve Smarter. Move Further.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ======================== ASYMMETRIC FLEET BENTO ======================== -->
+    <section id="fleet" class="py-24 sm:py-32 px-6 bg-mist">
+      <div class="max-w-[1200px] mx-auto">
+        <div class="max-w-[680px] mb-14 reveal">
+          <h2 data-i18n="sec_fleet_title" class="balance font-display font-bold tracking-[-0.03em] text-ink leading-[1.08]" style="font-size: clamp(2rem, 4vw, 3.25rem);">
+            Four modes. One continuous journey.
+          </h2>
+          <p data-i18n="sec_fleet_body" class="mt-4 text-[17px] leading-[1.6] text-muted">
+            Route freight across highways, transcontinental airspace, and urban last-mile corridors with synchronized handoffs at every transfer hub.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Row 1 Left: Wide EV Hub Visual Card -->
+          <article class="lg:col-span-7 bg-white rounded-[24px] border border-neutral-200/80 overflow-hidden flex flex-col reveal">
+            <div class="aspect-[16/10] w-full bg-neutral-100 overflow-hidden">
+              <img
+                src="/assets/showcase/ev-hub.jpg"
+                alt="Electric delivery trucks charging beneath a minimalist white architectural canopy"
+                class="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.02]"
+                loading="lazy"
+              />
+            </div>
+            <div class="p-8 sm:p-9">
+              <div class="font-mono text-[11px] uppercase tracking-[0.1em] text-brand mb-2">01 · EV_TRUCK</div>
+              <h3 data-i18n="card_ev_title" class="font-display text-2xl font-bold tracking-tight text-ink">Electric Trucks</h3>
+              <p data-i18n="card_ev_body" class="mt-2.5 text-[15px] leading-[1.6] text-muted max-w-[560px]">
+                Longitudinal grade physics, regenerative braking tapered by state of charge, CC-CV charging curves, and cold-weather battery derating.
+              </p>
+            </div>
+          </article>
+
+          <!-- Row 1 Right: Clean Typographic Fuel Fleet Card -->
+          <article class="lg:col-span-5 bg-white rounded-[24px] border border-neutral-200/80 p-8 sm:p-9 flex flex-col justify-between reveal">
+            <div>
+              <div class="font-mono text-[11px] uppercase tracking-[0.1em] text-subtle mb-2">02 · ICE_TRUCK</div>
+              <h3 data-i18n="card_ice_title" class="font-display text-2xl font-bold tracking-tight text-ink">Fuel Fleets</h3>
+              <p data-i18n="card_ice_body" class="mt-2.5 text-[15px] leading-[1.6] text-muted">
+                Load- and grade-adjusted fuel burn, rapid refueling stops, and verified kilogram CO2 accounting alongside zero-emission assets.
+              </p>
+            </div>
+            <div class="mt-10 pt-6 border-t border-neutral-200/80 space-y-3 text-[13px]">
+              <div class="flex items-center justify-between gap-4">
+                <span class="text-subtle">Refuel cadence</span>
+                <span class="font-mono text-ink tabular-nums">5–10 min</span>
+              </div>
+              <div class="flex items-center justify-between gap-4">
+                <span class="text-subtle">Cold-weather derating</span>
+                <span class="font-mono text-ink tabular-nums">0%</span>
+              </div>
+              <div class="flex items-center justify-between gap-4">
+                <span class="text-subtle">Emissions ledger</span>
+                <span class="font-mono text-ink tabular-nums">kg CO₂ audited</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Row 2 Left: Tandem Drone Visual Card -->
+          <article class="lg:col-span-5 bg-white rounded-[24px] border border-neutral-200/80 overflow-hidden flex flex-col reveal">
+            <div class="aspect-[4/3] w-full bg-neutral-100 overflow-hidden">
+              <img
+                src="/assets/showcase/tandem-drone.jpg"
+                alt="Autonomous white delivery drone hovering above a modern concrete and glass micro-hub"
+                class="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.02]"
+                loading="lazy"
+              />
+            </div>
+            <div class="p-8 sm:p-9">
+              <div class="font-mono text-[11px] uppercase tracking-[0.1em] text-brand mb-2">03 · DRONE</div>
+              <h3 data-i18n="card_drone_title" class="font-display text-2xl font-bold tracking-tight text-ink">Tandem Drones</h3>
+              <p data-i18n="card_drone_body" class="mt-2.5 text-[15px] leading-[1.6] text-muted">
+                Autonomous hub and truck-launched deliveries with strict wind-gust grounding limits, payload range physics, and synchronized vehicle rendezvous.
+              </p>
+            </div>
+          </article>
+
+          <!-- Row 2 Right: Cargo Aircraft Wide Visual Card -->
+          <article class="lg:col-span-7 bg-white rounded-[24px] border border-neutral-200/80 overflow-hidden flex flex-col reveal">
+            <div class="aspect-[16/9] w-full bg-neutral-100 overflow-hidden">
+              <img
+                src="/assets/showcase/air-corridor.jpg"
+                alt="White twin-engine cargo aircraft soaring smoothly above sunlit clouds"
+                class="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.02]"
+                loading="lazy"
+              />
+            </div>
+            <div class="p-8 sm:p-9">
+              <div class="font-mono text-[11px] uppercase tracking-[0.1em] text-brand mb-2">04 · CARGO_PLANE</div>
+              <h3 data-i18n="card_air_title" class="font-display text-2xl font-bold tracking-tight text-ink">Cargo Aircraft</h3>
+              <p data-i18n="card_air_body" class="mt-2.5 text-[15px] leading-[1.6] text-muted max-w-[560px]">
+                Airport-to-airport routing across directional flight levels FL300–FL390 with jet-stream wind projection, runway turnarounds, and 4D conflict avoidance.
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== DARK INTERMODAL SPOTLIGHT ======================== -->
+    <section class="py-24 sm:py-32 px-6 bg-obsidian text-white">
+      <div class="max-w-[1160px] mx-auto">
+        <div class="max-w-[700px] reveal">
+          <div data-i18n="sec_sync_eyebrow" class="font-mono text-[11px] uppercase tracking-[0.12em] text-blue-400 mb-4">Intermodal Transshipment</div>
+          <h2 data-i18n="sec_sync_title" class="balance font-display font-bold tracking-[-0.03em] leading-[1.08]" style="font-size: clamp(2rem, 4vw, 3.25rem);">
+            Seamless handoffs from tarmac to doorstep.
+          </h2>
+          <p data-i18n="sec_sync_body" class="mt-5 text-[17px] leading-[1.65] text-slate-300">
+            Cargo lands at a transfer hub, clears its explicit handling buffer, transfers to an electric truck, and deploys a tandem drone to reach dense urban drop-offs — every timestamp verified independently.
+          </p>
+        </div>
+
+        <div class="mt-16 grid grid-cols-1 md:grid-cols-3 border-t border-white/15 reveal">
+          <div class="py-8 md:pr-8 border-b md:border-b-0 md:border-r border-white/15">
+            <div class="font-mono text-[12px] text-blue-400 mb-3">01</div>
+            <div class="font-display text-xl font-semibold">Munich → Prague Air Leg</div>
+            <p class="mt-2 text-[14px] leading-[1.6] text-slate-400">
+              FL300–FL390 corridor routing with climb, cruise, and descent phases plus runway turnaround accounting.
+            </p>
+          </div>
+          <div class="py-8 md:px-8 border-b md:border-b-0 md:border-r border-white/15">
+            <div class="font-mono text-[12px] text-blue-400 mb-3">02</div>
+            <div class="font-display text-xl font-semibold">Transfer Hub Buffer</div>
+            <p class="mt-2 text-[14px] leading-[1.6] text-slate-400">
+              Explicit ground handling precedence guarantees downstream electric trucks never depart before inbound cargo clears.
+            </p>
+          </div>
+          <div class="py-8 md:pl-8">
+            <div class="font-mono text-[12px] text-blue-400 mb-3">03</div>
+            <div class="font-display text-xl font-semibold">Tandem Drone Rendezvous</div>
+            <p class="mt-2 text-[14px] leading-[1.6] text-slate-400">
+              Drones launch from trucks inside safe wind windows and recover at scheduled downstream waypoints.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== FIRST-PRINCIPLES PHYSICS ======================== -->
+    <section id="physics" class="py-24 sm:py-32 px-6 bg-white">
+      <div class="max-w-[1160px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-14 items-start">
+        <div class="lg:col-span-5 reveal">
+          <div data-i18n="sec_physics_eyebrow" class="font-mono text-[11px] uppercase tracking-[0.12em] text-brand mb-4">First-Principles Physics</div>
+          <h2 data-i18n="sec_physics_title" class="balance font-display font-bold tracking-[-0.03em] text-ink leading-[1.08]" style="font-size: clamp(1.9rem, 3.6vw, 2.9rem);">
+            Built for mountain passes, headwinds, and real streets.
+          </h2>
+          <p data-i18n="sec_physics_body" class="mt-5 text-[16px] leading-[1.65] text-muted">
+            Every leg evaluates ISA air density, rolling resistance, curvature cornering caps, HVAC auxiliary load, no-fly zones, and optional live OSRM road geometries.
+          </p>
+        </div>
+
+        <div class="lg:col-span-7 border-t border-neutral-200 divide-y divide-neutral-200 text-[14px] reveal">
+          <div class="py-5 flex items-baseline justify-between gap-6">
+            <span class="font-medium text-ink">Atmospheric model</span>
+            <span class="font-mono text-subtle text-end">ISA density · Temp &amp; altitude</span>
+          </div>
+          <div class="py-5 flex items-baseline justify-between gap-6">
+            <span class="font-medium text-ink">Battery thermal curve</span>
+            <span class="font-mono text-subtle text-end">Cold derating &amp; SOC-tapered regen</span>
+          </div>
+          <div class="py-5 flex items-baseline justify-between gap-6">
+            <span class="font-medium text-ink">Real road network</span>
+            <span class="font-mono text-subtle text-end">OSRM Table/Route + Haversine fallback</span>
+          </div>
+          <div class="py-5 flex items-baseline justify-between gap-6">
+            <span class="font-medium text-ink">Airspace safety</span>
+            <span class="font-mono text-subtle text-end">4D separation + no-fly polygon checks</span>
+          </div>
+          <div class="py-5 flex items-baseline justify-between gap-6">
+            <span class="font-medium text-ink">Uncertainty &amp; risk</span>
+            <span class="font-mono text-subtle text-end">Pareto Label-Setting · CVaR · OU storms</span>
+          </div>
+          <div class="py-5 flex items-baseline justify-between gap-6">
+            <span class="font-medium text-ink">Independent verification</span>
+            <span class="font-mono text-subtle text-end">Zero shared cache · Explicit audit report</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== VERIFIED METRICS ======================== -->
+    <section class="py-20 px-6 bg-mist border-y border-neutral-200/70">
+      <div class="max-w-[1160px] mx-auto">
+        <h2 data-i18n="sec_proof_title" class="font-display font-bold text-center text-2xl sm:text-3xl tracking-tight text-ink mb-14 reveal">
+          Engineered for verifiable precision.
+        </h2>
+        <div class="grid grid-cols-2 lg:grid-cols-4 border-t lg:border-t-0 lg:divide-x divide-neutral-300/70 gap-y-10 reveal">
+          <div class="text-center px-4">
+            <div class="font-display font-bold text-5xl sm:text-6xl tracking-tight text-ink tabular-nums">4</div>
+            <div data-i18n="stat_modes" class="mt-2.5 text-[13px] text-muted">Synchronized transport modes</div>
+          </div>
+          <div class="text-center px-4">
+            <div class="font-display font-bold text-5xl sm:text-6xl tracking-tight text-ink tabular-nums">7</div>
+            <div data-i18n="stat_modules" class="mt-2.5 text-[13px] text-muted">Modular engine ES modules</div>
+          </div>
+          <div class="text-center px-4">
+            <div class="font-display font-bold text-5xl sm:text-6xl tracking-tight text-ink tabular-nums">19/19</div>
+            <div data-i18n="stat_tests" class="mt-2.5 text-[13px] text-muted">Automated tests passing</div>
+          </div>
+          <div class="text-center px-4">
+            <div class="font-display font-bold text-5xl sm:text-6xl tracking-tight text-ink tabular-nums">6</div>
+            <div data-i18n="stat_langs" class="mt-2.5 text-[13px] text-muted">Languages supported natively</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== TWO WEBSITES ARCHITECTURE ======================== -->
+    <section class="py-24 sm:py-32 px-6 bg-white">
+      <div class="max-w-[1160px] mx-auto">
+        <h2 data-i18n="sec_two_title" class="balance font-display font-bold tracking-[-0.03em] text-ink text-center leading-[1.1] mb-16 reveal" style="font-size: clamp(2rem, 3.8vw, 3rem);">
+          Two environments. One calm standard.
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 reveal">
+          <div class="rounded-[24px] border border-neutral-200 bg-mist p-9 sm:p-11 flex flex-col justify-between">
+            <div>
+              <div class="font-mono text-[12px] text-subtle mb-3">/</div>
+              <h3 data-i18n="two_showcase_label" class="font-display text-2xl font-bold text-ink">Public Showcase</h3>
+              <p data-i18n="two_showcase_body" class="mt-3 text-[15px] leading-[1.65] text-muted">
+                Learn the physics, explore verified corridor specs, and switch seamlessly between six languages including Arabic RTL.
+              </p>
+            </div>
+            <div class="mt-8 pt-6 border-t border-neutral-300/60 text-[13px] font-mono text-subtle">
+              EN · AR (RTL) · FR · DE · ES · ZH
+            </div>
+          </div>
+
+          <div class="rounded-[24px] border border-neutral-200 bg-white p-9 sm:p-11 flex flex-col justify-between">
+            <div>
+              <div class="font-mono text-[12px] text-brand mb-3">/studio</div>
+              <h3 data-i18n="two_studio_label" class="font-display text-2xl font-bold text-ink">Authenticated Studio</h3>
+              <p data-i18n="two_studio_body" class="mt-3 text-[15px] leading-[1.65] text-muted">
+                Sign in with Google to run live SSE and WebSocket solves, inspect OSRM maps, audit routes, run MILP benchmarks, and save optimization runs to your private cloud history.
+              </p>
+            </div>
+            <div class="mt-8">
+              <a href="/studio" data-i18n="nav_open_studio" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-ink hover:bg-slate-800 text-white text-[14px] font-medium transition-colors">
+                Open Studio
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== FINAL CTA BAND ======================== -->
+    <section class="py-24 sm:py-32 px-6 bg-obsidian text-white text-center">
+      <div class="max-w-[660px] mx-auto reveal">
+        <h2 data-i18n="cta_band_title" class="balance font-display font-bold tracking-[-0.03em] leading-[1.08]" style="font-size: clamp(2.1rem, 4.2vw, 3.4rem);">
+          Ready to route your fleet?
+        </h2>
+        <p data-i18n="cta_band_body" class="mt-5 text-[16px] sm:text-[18px] leading-[1.6] text-slate-300">
+          Create your private workspace in one click using Google Sign-In. Every saved optimization run stays isolated to your account.
+        </p>
+        <div class="mt-9">
+          <button id="footerSignUpBtn" type="button" data-i18n="cta_band_button" class="px-8 py-4 rounded-full bg-white hover:bg-slate-100 text-obsidian text-[15px] font-semibold transition-colors cursor-pointer">
+            Sign Up for Full Access
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Quiet Minimal Footer -->
+  <footer class="bg-white border-t border-neutral-200 py-12 px-6">
+    <div class="max-w-[1200px] mx-auto flex flex-col md:flex-row md:items-center justify-between gap-8">
+      <div>
+        <div class="flex items-center gap-2 font-display font-bold text-[15px] text-ink">
+          <svg class="w-4 h-4" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <path d="M8 31V9l24 22V9" stroke="#1769E8" stroke-width="3.8" stroke-linecap="square" />
+            <path d="M8 9c8-5 19-4 24 2" stroke="#101828" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+          NeuSolver
+        </div>
+        <p data-i18n="footer_descriptor" class="text-[13px] text-subtle mt-1.5">Neural-Symbolic Optimization Technologies</p>
+        <p data-i18n="footer_privacy" class="text-[12px] text-subtle mt-1">Private account data is isolated per user via strict Firestore security rules.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-6 text-[13px] text-muted">
+        <a href="#overview" data-i18n="nav_overview" class="hover:text-ink transition-colors">Overview</a>
+        <a href="#fleet" data-i18n="nav_fleet" class="hover:text-ink transition-colors">Fleet</a>
+        <a href="#physics" data-i18n="nav_physics" class="hover:text-ink transition-colors">Physics</a>
+        <a href="/studio" data-i18n="footer_studio_link" class="hover:text-ink transition-colors font-medium text-ink">Launch Studio</a>
+        <label class="sr-only" for="footerLangSelect">Language</label>
+        <select id="footerLangSelect" data-lang-select class="lang-picker h-8 rounded-full border border-neutral-200 bg-white text-[12px] font-medium text-ink hover:border-neutral-400 focus:outline-none focus:border-brand cursor-pointer"></select>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/i18n.js"></script>
+  <script type="module">
+    import { watchAuth, signInWithGoogle, updateUserPreferredLang } from '/firebase-client.js';
+
+    let currentUser = null;
+
+    // Scroll reveal observer
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    document.querySelectorAll('.reveal').forEach((node) => io.observe(node));
+
+    function showAuthError(msg) {
+      const box = document.getElementById('authFeedback');
+      if (!box) return;
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function updateCtaLabels(user) {
+      const navCta = document.getElementById('navCta');
+      const heroBtn = document.getElementById('heroSignUpBtn');
+      const footerBtn = document.getElementById('footerSignUpBtn');
+      if (user) {
+        navCta.setAttribute('data-i18n', 'nav_open_studio');
+        heroBtn.setAttribute('data-i18n', 'nav_open_studio');
+        footerBtn.setAttribute('data-i18n', 'nav_open_studio');
+      } else {
+        navCta.setAttribute('data-i18n', 'nav_signup');
+        heroBtn.setAttribute('data-i18n', 'hero_cta_primary');
+        footerBtn.setAttribute('data-i18n', 'cta_band_button');
+      }
+      window.NeuI18n?.applyDom();
+    }
+
+    async function handleAuthCta() {
+      if (currentUser) {
+        window.location.href = '/studio';
+        return;
+      }
+      try {
+        await signInWithGoogle();
+        window.location.href = '/studio';
+      } catch (err) {
+        const msg = err?.code === 'auth/popup-closed-by-user'
+          ? 'Sign-in cancelled.'
+          : (err?.message || 'Unable to sign in right now. Please try again on /studio.');
+        showAuthError(msg);
+      }
+    }
+
+    document.getElementById('heroSignUpBtn')?.addEventListener('click', handleAuthCta);
+    document.getElementById('footerSignUpBtn')?.addEventListener('click', handleAuthCta);
+
+    window.addEventListener('neusolver:lang', (e) => {
+      if (currentUser) {
+        updateUserPreferredLang(currentUser, e.detail.lang);
+      }
+    });
+
+    watchAuth((user) => {
+      currentUser = user;
+      updateCtaLabels(user);
+    }).catch((err) => {
+      console.warn('Auth watcher skipped on showcase:', err?.message || err);
+    });
+  </script>
+</body>
+</html>

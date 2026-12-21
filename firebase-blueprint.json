@@ -1,0 +1,153 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and language preference for an authenticated NeuSolver Studio user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching document path userId."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User display name shown inside the Studio."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "description": "Verified account email (strictly owner-readable PII)."
+        },
+        "preferredLang": {
+          "type": "string",
+          "enum": ["en", "ar", "fr", "de", "es", "zh"],
+          "description": "Selected interface language synced between showcase and Studio."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "SavedRun": {
+      "title": "SavedRun",
+      "description": "Summary record of an audited NOVA Route optimization run saved by its owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the run owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Human-readable label for the saved solve."
+        },
+        "presetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Scenario preset identifier used for the run."
+        },
+        "routingProvider": {
+          "type": "string",
+          "enum": ["haversine", "osrm"],
+          "description": "Distance matrix provider used during solve."
+        },
+        "objectiveKmEq": {
+          "type": "number",
+          "description": "Audited objective value in km equivalent."
+        },
+        "totalDistanceKm": {
+          "type": "number",
+          "description": "Total route distance across active vehicles in kilometers."
+        },
+        "totalEnergyKwh": {
+          "type": "number",
+          "description": "Total electrical energy consumed in kWh."
+        },
+        "totalCo2Kg": {
+          "type": "number",
+          "description": "Total CO2 emissions across fuel-burning legs in kilograms."
+        },
+        "vehicleCount": {
+          "type": "number",
+          "description": "Number of active vehicles used in the solution."
+        },
+        "unassignedCount": {
+          "type": "number",
+          "description": "Number of unassigned customer orders."
+        },
+        "auditFeasible": {
+          "type": "boolean",
+          "description": "Result of independent first-principles solution audit."
+        },
+        "runtimeMs": {
+          "type": "number",
+          "description": "Wall-clock solver runtime in milliseconds."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional operator notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "presetId",
+        "routingProvider",
+        "objectiveKmEq",
+        "totalDistanceKm",
+        "totalEnergyKwh",
+        "totalCo2Kg",
+        "vehicleCount",
+        "unassignedCount",
+        "auditFeasible",
+        "runtimeMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile and language settings. Owner-only read/write."
+    },
+    "/users/{userId}/runs/{runId}": {
+      "schema": { "$ref": "#/entities/SavedRun" },
+      "description": "Private subcollection of audited NOVA Route optimization run summaries belonging to userId."
+    }
+  }
+}

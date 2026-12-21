@@ -8,7 +8,7 @@
   <title>NeuSolver v1.1.0 — NOVA Route Multi-Modal Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -36,10 +36,13 @@
   </script>
   <style>
     body {
-      font-family: 'DM Sans', system-ui, sans-serif;
+      font-family: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
       background-color: #F7F8FA;
       color: #101828;
       -webkit-font-smoothing: antialiased;
+    }
+    html[dir="rtl"] body {
+      font-family: 'IBM Plex Sans Arabic', 'DM Sans', system-ui, sans-serif;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     input[type="range"] { accent-color: #1769E8; }
@@ -78,11 +81,68 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
+  <!-- Full-Access Studio Auth Gate -->
+  <div id="authGate" class="fixed inset-0 z-50 bg-[#F5F5F7] flex flex-col items-center justify-center px-6 py-10">
+    <div class="w-full max-w-[460px] bg-white rounded-[28px] border border-neutral-200/90 p-9 sm:p-11 shadow-sm">
+      <div class="flex items-center justify-between gap-4 mb-8">
+        <a href="/" class="flex items-center gap-2 font-display font-bold text-[17px] tracking-tight text-ink whitespace-nowrap">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <path d="M8 31V9l24 22V9" stroke="#1769E8" stroke-width="3.8" stroke-linecap="square" />
+            <path d="M8 9c8-5 19-4 24 2" stroke="#101828" stroke-width="2.1" stroke-linecap="round" />
+          </svg>
+          NeuSolver
+        </a>
+        <select id="gateLangSelect" data-lang-select aria-label="Language" class="h-8 rounded-full border border-neutral-200 bg-white px-3 text-xs font-medium text-ink focus:outline-none focus:border-brand cursor-pointer"></select>
+      </div>
+
+      <div data-i18n="gate_eyebrow" class="font-mono text-[11px] uppercase tracking-[0.12em] text-brand mb-3">Full-Access Studio</div>
+      <h1 data-i18n="gate_title" class="font-display text-[28px] font-bold tracking-tight text-ink leading-[1.15]">Sign in to access NeuSolver Studio.</h1>
+      <p data-i18n="gate_body" class="mt-3 text-[14px] leading-[1.6] text-inkMuted">
+        Sign up free with Google to unlock live streaming solves, intermodal airspace controls, OSRM road routing, MILP Studio, API Explorer, and private cloud run history.
+      </p>
+
+      <ul class="mt-6 pt-5 border-t border-neutral-100 space-y-2.5 text-[13px] text-ink">
+        <li class="flex items-center gap-2.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-brand shrink-0"></span>
+          <span data-i18n="gate_perk_1">Live SSE &amp; WebSocket solver streams</span>
+        </li>
+        <li class="flex items-center gap-2.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-brand shrink-0"></span>
+          <span data-i18n="gate_perk_2">Private cloud history of audited runs</span>
+        </li>
+        <li class="flex items-center gap-2.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-brand shrink-0"></span>
+          <span data-i18n="gate_perk_3">Full OSRM, 4D airspace &amp; MILP tools</span>
+        </li>
+      </ul>
+
+      <button id="gateGoogleBtn" type="button" class="mt-7 w-full py-3.5 px-5 rounded-full bg-ink hover:bg-slate-800 text-white text-[14px] font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#FFFFFF" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+          <path fill="#CBD5E1" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+          <path fill="#94A3B8" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+          <path fill="#E2E8F0" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+        </svg>
+        <span data-i18n="gate_btn">Continue with Google</span>
+      </button>
+
+      <p id="gateError" class="hidden mt-3 text-[12px] text-red-600 text-center font-medium"></p>
+
+      <div class="mt-6 flex items-center justify-between text-[12px] text-subtle">
+        <a href="/" data-i18n="gate_back" class="hover:text-ink transition-colors font-medium">Back to Showcase</a>
+        <span id="gateLoadingHint" class="font-mono">Checking session…</span>
+      </div>
+      <p data-i18n="gate_note" class="mt-4 pt-4 border-t border-neutral-100 text-[11px] text-subtle leading-relaxed">
+        Private by design. Saved runs are visible only to your verified account.
+      </p>
+    </div>
+  </div>
+
   <!-- Clean 3-Zone Top Bar Contract -->
   <header class="sticky top-0 z-40 h-16 bg-white border-b border-slate-200">
     <div class="max-w-[1600px] mx-auto h-full px-5 flex items-center justify-between gap-8">
       <!-- Zone 1: Single-line Brand Wordmark -->
-      <a href="#workbench" data-view-jump="workbench" class="flex items-center gap-2.5 font-display font-bold text-lg tracking-tight text-ink whitespace-nowrap shrink-0">
+      <a href="/" class="flex items-center gap-2.5 font-display font-bold text-lg tracking-tight text-ink whitespace-nowrap shrink-0">
         <svg class="w-6 h-6 shrink-0" viewBox="0 0 40 40" fill="none" aria-hidden="true">
           <path d="M8 31V9l24 22V9" stroke="#1769E8" stroke-width="3.6" stroke-linecap="square" />
           <path d="M8 9c8-5 19-4 24 2" stroke="#101828" stroke-width="2" stroke-linecap="round" />
@@ -92,14 +152,14 @@
 
       <!-- Zone 2: 4 concise single-line nav links -->
       <nav class="hidden md:flex items-center gap-7 text-sm font-medium">
-        <button type="button" data-view="workbench" class="nav-link active whitespace-nowrap shrink-0">Workbench</button>
-        <button type="button" data-view="milp" class="nav-link whitespace-nowrap shrink-0">MILP Studio</button>
-        <button type="button" data-view="benchmarks" class="nav-link whitespace-nowrap shrink-0">Benchmarks</button>
-        <button type="button" data-view="api" class="nav-link whitespace-nowrap shrink-0">API Explorer</button>
+        <button type="button" data-view="workbench" data-i18n="nav_workbench" class="nav-link active whitespace-nowrap shrink-0">Workbench</button>
+        <button type="button" data-view="milp" data-i18n="nav_milp" class="nav-link whitespace-nowrap shrink-0">MILP Studio</button>
+        <button type="button" data-view="benchmarks" data-i18n="nav_benchmarks" class="nav-link whitespace-nowrap shrink-0">Benchmarks</button>
+        <button type="button" data-view="api" data-i18n="nav_api" class="nav-link whitespace-nowrap shrink-0">API Explorer</button>
       </nav>
 
       <!-- Zone 3: 1 Primary CTA -->
-      <button id="headerRunBtn" type="button" class="px-4 py-2 rounded-lg bg-brand hover:bg-brandHover text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0">
+      <button id="headerRunBtn" type="button" data-i18n="studio_run_btn" class="px-4 py-2 rounded-lg bg-brand hover:bg-brandHover text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0">
         Run Solve
       </button>
     </div>
@@ -107,10 +167,11 @@
 
   <!-- Mobile view switcher -->
   <div class="md:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-1 overflow-x-auto">
-    <button type="button" data-view="workbench" class="mob-nav px-3 py-1.5 text-xs font-semibold rounded-md bg-ink text-white whitespace-nowrap shrink-0">Workbench</button>
-    <button type="button" data-view="milp" class="mob-nav px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 whitespace-nowrap shrink-0">MILP Studio</button>
-    <button type="button" data-view="benchmarks" class="mob-nav px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 whitespace-nowrap shrink-0">Benchmarks</button>
-    <button type="button" data-view="api" class="mob-nav px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 whitespace-nowrap shrink-0">API Explorer</button>
+    <button type="button" data-view="workbench" data-i18n="nav_workbench" class="mob-nav px-3 py-1.5 text-xs font-semibold rounded-md bg-ink text-white whitespace-nowrap shrink-0">Workbench</button>
+    <button type="button" data-view="milp" data-i18n="nav_milp" class="mob-nav px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 whitespace-nowrap shrink-0">MILP Studio</button>
+    <button type="button" data-view="benchmarks" data-i18n="nav_benchmarks" class="mob-nav px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 whitespace-nowrap shrink-0">Benchmarks</button>
+    <button type="button" data-view="api" data-i18n="nav_api" class="mob-nav px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 whitespace-nowrap shrink-0">API Explorer</button>
+    <a href="/" data-i18n="nav_home" class="px-3 py-1.5 text-xs font-medium rounded-md text-brand whitespace-nowrap shrink-0">Showcase</a>
   </div>
 
   <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-5 py-5">
@@ -121,19 +182,24 @@
       <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-3 border-b border-slate-200">
         <div>
           <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">NOVA Route · Multi-Modal Logistics Studio</h1>
-          <p class="text-sm text-inkMuted mt-1">
+          <p data-i18n="studio_subtitle" class="text-sm text-inkMuted mt-1">
             v1.1.0 · Intermodal · Tandem Drone · OSRM Roads · EV/ICE/Plane (FL300–390) · 4D Airspace &amp; Live OSM
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <select id="studioLangSelect" data-lang-select aria-label="Language" class="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-ink focus:outline-none focus:border-brand cursor-pointer"></select>
+          <span id="accountUserName" class="text-xs font-medium text-subtle px-1 hidden sm:inline"></span>
+          <button id="signOutBtn" type="button" data-i18n="nav_sign_out" class="hidden px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-red-300 hover:text-red-700 text-xs font-semibold text-ink whitespace-nowrap shrink-0">
+            Sign Out
+          </button>
           <label class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-slate-400 text-xs font-semibold text-ink cursor-pointer whitespace-nowrap shrink-0">
-            Import JSON
+            <span data-i18n="studio_import">Import JSON</span>
             <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
           </label>
-          <button id="exportJsonBtn" type="button" class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-slate-400 text-xs font-semibold text-ink whitespace-nowrap shrink-0">
+          <button id="exportJsonBtn" type="button" data-i18n="studio_export" class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-slate-400 text-xs font-semibold text-ink whitespace-nowrap shrink-0">
             Export Result
           </button>
-          <button id="resetScenarioBtn" type="button" class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-slate-400 text-xs font-semibold text-ink whitespace-nowrap shrink-0">
+          <button id="resetScenarioBtn" type="button" data-i18n="studio_reset" class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-slate-400 text-xs font-semibold text-ink whitespace-nowrap shrink-0">
             Reset Scenario
           </button>
         </div>
@@ -142,22 +208,22 @@
       <!-- KPI Strip (4 flat single-elevation metrics) -->
       <div class="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
         <div class="p-4">
-          <div class="text-xs font-medium text-subtle">Objective (km eq.)</div>
+          <div data-i18n="studio_kpi_obj" class="text-xs font-medium text-subtle">Objective (km eq.)</div>
           <div id="kpiObj" class="font-mono text-2xl font-semibold text-ink tabular-nums mt-1">—</div>
           <div id="kpiDual" class="text-xs text-subtle tabular-nums mt-0.5 font-mono">Dual bound: —</div>
         </div>
         <div class="p-4">
-          <div class="text-xs font-medium text-subtle">Total Distance &amp; Fleet</div>
+          <div data-i18n="studio_kpi_dist" class="text-xs font-medium text-subtle">Total Distance &amp; Fleet</div>
           <div id="kpiDist" class="font-mono text-2xl font-semibold text-ink tabular-nums mt-1">—</div>
           <div id="kpiVeh" class="text-xs text-subtle tabular-nums mt-0.5">Vehicles: — · Unassigned: —</div>
         </div>
         <div class="p-4">
-          <div class="text-xs font-medium text-subtle">Energy &amp; Charging</div>
+          <div data-i18n="studio_kpi_energy" class="text-xs font-medium text-subtle">Energy &amp; Charging</div>
           <div id="kpiEnergy" class="font-mono text-2xl font-semibold text-ink tabular-nums mt-1">—</div>
           <div id="kpiRegen" class="text-xs text-subtle tabular-nums mt-0.5">Regen: — · Stops: —</div>
         </div>
         <div class="p-4">
-          <div class="text-xs font-medium text-subtle">Independent Audit</div>
+          <div data-i18n="studio_kpi_audit" class="text-xs font-medium text-subtle">Independent Audit</div>
           <div id="kpiAudit" class="font-display text-2xl font-bold text-subtle mt-1">Pending</div>
           <div id="kpiRuntime" class="text-xs text-subtle tabular-nums mt-0.5 font-mono">Runtime: — · Pool: —</div>
         </div>
@@ -181,14 +247,14 @@
             </div>
 
             <div class="grid grid-cols-2 gap-2">
-              <button id="streamSseBtn" type="button" class="px-3 py-2.5 rounded-lg bg-brand hover:bg-brandHover text-white text-xs font-semibold transition-colors whitespace-nowrap">
+              <button id="streamSseBtn" type="button" data-i18n="studio_stream_sse" class="px-3 py-2.5 rounded-lg bg-brand hover:bg-brandHover text-white text-xs font-semibold transition-colors whitespace-nowrap">
                 Stream (SSE)
               </button>
-              <button id="streamWsBtn" type="button" class="px-3 py-2.5 rounded-lg bg-ink hover:bg-slate-800 text-white text-xs font-semibold transition-colors whitespace-nowrap">
+              <button id="streamWsBtn" type="button" data-i18n="studio_stream_ws" class="px-3 py-2.5 rounded-lg bg-ink hover:bg-slate-800 text-white text-xs font-semibold transition-colors whitespace-nowrap">
                 Live WS
               </button>
             </div>
-            <button id="cancelSolveBtn" type="button" disabled class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-400 disabled:cursor-not-allowed hover:border-red-300 hover:text-red-700 transition-colors">
+            <button id="cancelSolveBtn" type="button" data-i18n="studio_cancel" disabled class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-400 disabled:cursor-not-allowed hover:border-red-300 hover:text-red-700 transition-colors">
               Cancel Active Solve
             </button>
           </div>
@@ -464,6 +530,37 @@
             </thead>
             <tbody id="scheduleBody" class="divide-y divide-slate-100 font-mono tabular-nums text-ink">
               <tr><td colspan="10" class="px-4 py-6 text-center font-sans text-subtle">No route solved yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Private Cloud Saved Runs (Firestore) -->
+      <div id="savedRunsCard" class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <h2 data-i18n="saved_runs_title" class="font-display text-sm font-bold text-ink">Cloud Saved Runs</h2>
+            <span id="savedRunsStatus" class="text-xs text-subtle"></span>
+          </div>
+          <button id="saveRunBtn" type="button" data-i18n="saved_runs_save" class="px-3.5 py-1.5 rounded-lg bg-ink hover:bg-slate-800 text-white text-xs font-semibold transition-colors whitespace-nowrap">
+            Save Current Run
+          </button>
+        </div>
+        <div class="overflow-x-auto max-h-[260px] scroll-thin">
+          <table class="w-full text-xs text-left min-w-[680px]">
+            <thead class="bg-slate-50 border-b border-slate-200 text-subtle sticky top-0">
+              <tr>
+                <th class="px-4 py-2 font-medium">Run</th>
+                <th class="px-4 py-2 font-medium">Preset</th>
+                <th class="px-4 py-2 font-medium text-right">Objective</th>
+                <th class="px-4 py-2 font-medium text-right">Distance</th>
+                <th class="px-4 py-2 font-medium text-right">CO₂</th>
+                <th class="px-4 py-2 font-medium text-right">Audit</th>
+                <th class="px-4 py-2 font-medium text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="savedRunsBody" class="divide-y divide-slate-100 font-mono tabular-nums text-ink">
+              <tr><td colspan="7" data-i18n="saved_runs_empty" class="px-4 py-5 text-center font-sans text-subtle">No saved runs yet. Solve a scenario and click Save.</td></tr>
             </tbody>
           </table>
         </div>
@@ -2258,10 +2355,181 @@
       }
     });
 
+    window.NeuStudioState = {
+      getResult: () => state.result,
+      getPresetId: () => state.activePresetId,
+      getPresetName: () => state.presets.find((p) => p.id === state.activePresetId)?.name || state.activePresetId,
+      refreshMap: () => renderActiveMap(true),
+    };
+
     window.addEventListener('resize', () => renderActiveMap(false));
     window.addEventListener('load', () => {
       renderMilpEditor();
       loadPresets();
+    });
+  </script>
+  <script src="/i18n.js"></script>
+  <script type="module">
+    import {
+      watchAuth,
+      signInWithGoogle,
+      logOut,
+      ensureUserProfile,
+      updateUserPreferredLang,
+      saveOptimizationRun,
+      listUserRuns,
+      deleteUserRun,
+    } from '/firebase-client.js';
+
+    const gate = document.getElementById('authGate');
+    const gateBtn = document.getElementById('gateGoogleBtn');
+    const gateError = document.getElementById('gateError');
+    const gateHint = document.getElementById('gateLoadingHint');
+    const signOutBtn = document.getElementById('signOutBtn');
+    const accountUserName = document.getElementById('accountUserName');
+    const saveRunBtn = document.getElementById('saveRunBtn');
+    const savedRunsStatus = document.getElementById('savedRunsStatus');
+    const savedRunsBody = document.getElementById('savedRunsBody');
+
+    let activeUser = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function t(key) {
+      return window.NeuI18n?.t?.(key) ?? key;
+    }
+
+    function setRunStatus(text, isErr = false) {
+      savedRunsStatus.textContent = text;
+      savedRunsStatus.className = isErr ? 'text-xs text-red-600 font-medium' : 'text-xs text-subtle';
+    }
+
+    async function refreshSavedRuns() {
+      if (!activeUser) return;
+      try {
+        const runs = await listUserRuns(activeUser, 30);
+        if (!runs.length) {
+          savedRunsBody.innerHTML = `<tr><td colspan="7" class="px-4 py-5 text-center font-sans text-subtle">${esc(t('saved_runs_empty'))}</td></tr>`;
+          return;
+        }
+        savedRunsBody.innerHTML = runs.map((r) => `
+          <tr class="hover:bg-slate-50/70">
+            <td class="px-4 py-2 font-sans font-medium text-ink">${esc(r.title)}</td>
+            <td class="px-4 py-2 text-subtle">${esc(r.presetId)} · ${esc(String(r.routingProvider || 'haversine').toUpperCase())}</td>
+            <td class="px-4 py-2 text-right">${Number(r.objectiveKmEq ?? 0).toFixed(2)}</td>
+            <td class="px-4 py-2 text-right">${Number(r.totalDistanceKm ?? 0).toFixed(1)} km</td>
+            <td class="px-4 py-2 text-right">${Number(r.totalCo2Kg ?? 0).toFixed(0)} kg</td>
+            <td class="px-4 py-2 text-right font-sans ${r.auditFeasible ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}">${r.auditFeasible ? 'Pass' : 'Fail'}</td>
+            <td class="px-4 py-2 text-right">
+              <button type="button" data-del-run="${esc(r.id)}" class="text-xs font-sans text-subtle hover:text-red-700 transition-colors cursor-pointer">${esc(t('saved_runs_delete'))}</button>
+            </td>
+          </tr>`).join('');
+        savedRunsBody.querySelectorAll('[data-del-run]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-del-run');
+            try {
+              await deleteUserRun(activeUser, id);
+              await refreshSavedRuns();
+            } catch (err) {
+              setRunStatus('Delete failed: ' + (err?.message || err), true);
+            }
+          });
+        });
+      } catch (err) {
+        setRunStatus('Could not load saved runs.', true);
+      }
+    }
+
+    saveRunBtn?.addEventListener('click', async () => {
+      if (!activeUser) return;
+      const res = window.NeuStudioState?.getResult?.();
+      if (!res || !Number.isFinite(res.objective_km_equivalent)) {
+        setRunStatus(t('saved_runs_need_solve'), true);
+        return;
+      }
+      const presetId = window.NeuStudioState.getPresetId();
+      const presetName = window.NeuStudioState.getPresetName();
+      const audit = res.audit ?? { feasible: res.audit_valid };
+      const evEnergy = Object.values(res.routes ?? {}).filter((r) => !['ice_truck', 'cargo_plane'].includes(r.mode)).reduce((s, r) => s + (r.energy_used_kwh ?? 0), 0);
+      saveRunBtn.disabled = true;
+      try {
+        await saveOptimizationRun(activeUser, {
+          title: `${presetName} (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
+          presetId,
+          routingProvider: res.metadata?.routing_provider === 'osrm' ? 'osrm' : 'haversine',
+          objectiveKmEq: res.objective_km_equivalent ?? 0,
+          totalDistanceKm: res.total_distance_km ?? 0,
+          totalEnergyKwh: audit.recomputed_energy_kwh ?? evEnergy ?? 0,
+          totalCo2Kg: res.metadata?.total_co2_kg ?? audit.recomputed_co2_kg ?? 0,
+          vehicleCount: res.vehicles_used ?? 0,
+          unassignedCount: Array.isArray(res.unassigned_customers) ? res.unassigned_customers.length : 0,
+          auditFeasible: Boolean(audit.feasible),
+          runtimeMs: Math.round((res.runtime_seconds ?? 0) * 1000),
+        });
+        setRunStatus(t('saved_runs_saved'));
+        await refreshSavedRuns();
+      } catch (err) {
+        setRunStatus('Save failed: ' + (err?.message || err), true);
+      } finally {
+        saveRunBtn.disabled = false;
+      }
+    });
+
+    gateBtn?.addEventListener('click', async () => {
+      gateError.classList.add('hidden');
+      gateBtn.disabled = true;
+      try {
+        await signInWithGoogle();
+      } catch (err) {
+        gateError.textContent = err?.code === 'auth/popup-closed-by-user'
+          ? 'Sign-in cancelled.'
+          : (err?.message || 'Unable to sign in. Please try again.');
+        gateError.classList.remove('hidden');
+      } finally {
+        gateBtn.disabled = false;
+      }
+    });
+
+    signOutBtn?.addEventListener('click', async () => {
+      await logOut();
+    });
+
+    window.addEventListener('neusolver:lang', (e) => {
+      if (activeUser) updateUserPreferredLang(activeUser, e.detail.lang);
+      if (activeUser) refreshSavedRuns();
+    });
+
+    watchAuth(async (user) => {
+      activeUser = user;
+      if (user) {
+        gate.classList.add('hidden');
+        signOutBtn.classList.remove('hidden');
+        accountUserName.textContent = user.displayName || user.email || '';
+        try {
+          const profile = await ensureUserProfile(user);
+          if (profile?.preferredLang && profile.preferredLang !== window.NeuI18n?.getLang?.()) {
+            // Keep explicit localStorage choice if set on landing, else sync from profile
+            if (!localStorage.getItem('neusolver_lang')) {
+              window.NeuI18n?.setLang(profile.preferredLang);
+            }
+          }
+        } catch (err) {
+          console.warn('Profile sync warning:', err?.message || err);
+        }
+        setTimeout(() => window.NeuStudioState?.refreshMap?.(), 150);
+        await refreshSavedRuns();
+      } else {
+        gate.classList.remove('hidden');
+        signOutBtn.classList.add('hidden');
+        accountUserName.textContent = '';
+        if (gateHint) gateHint.textContent = 'Google Sign-In';
+      }
+    }).catch((err) => {
+      if (gateHint) gateHint.textContent = 'Auth unavailable';
+      gateError.textContent = err?.message || 'Failed to initialize authentication.';
+      gateError.classList.remove('hidden');
     });
   </script>
 </body>

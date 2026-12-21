@@ -1,0 +1,195 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== Reusable Primitives ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidEmail(val) {
+      return val is string
+        && val.size() >= 3
+        && val.size() <= 254
+        && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidLang(val) {
+      return val in ['en', 'ar', 'fr', 'de', 'es', 'zh'];
+    }
+
+    // ==================== Validation Blueprints ====================
+    function isValidUserProfile(data) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && isValidEmail(data.email)
+        && data.email == request.auth.token.email
+        && isValidLang(data.preferredLang)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasValidUserProfileCreateKeys(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredLang', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredLang', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidSavedRun(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.presetId is string
+        && data.presetId.size() >= 1
+        && data.presetId.size() <= 80
+        && data.presetId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.routingProvider in ['haversine', 'osrm']
+        && data.objectiveKmEq is number
+        && data.objectiveKmEq >= 0
+        && data.objectiveKmEq <= 10000000
+        && data.totalDistanceKm is number
+        && data.totalDistanceKm >= 0
+        && data.totalDistanceKm <= 10000000
+        && data.totalEnergyKwh is number
+        && data.totalEnergyKwh >= -1000000
+        && data.totalEnergyKwh <= 10000000
+        && data.totalCo2Kg is number
+        && data.totalCo2Kg >= 0
+        && data.totalCo2Kg <= 100000000
+        && data.vehicleCount is number
+        && data.vehicleCount >= 0
+        && data.vehicleCount <= 500
+        && data.unassignedCount is number
+        && data.unassignedCount >= 0
+        && data.unassignedCount <= 5000
+        && data.auditFeasible is bool
+        && data.runtimeMs is number
+        && data.runtimeMs >= 0
+        && data.runtimeMs <= 3600000
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasValidSavedRunCreateKeys(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'presetId', 'routingProvider',
+          'objectiveKmEq', 'totalDistanceKm', 'totalEnergyKwh', 'totalCo2Kg',
+          'vehicleCount', 'unassignedCount', 'auditFeasible', 'runtimeMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'presetId', 'routingProvider',
+          'objectiveKmEq', 'totalDistanceKm', 'totalEnergyKwh', 'totalCo2Kg',
+          'vehicleCount', 'unassignedCount', 'auditFeasible', 'runtimeMs',
+          'notes', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    // ==================== Private User Profiles (PII Isolated) ====================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && hasValidUserProfileCreateKeys(incoming())
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidUserProfile(incoming())
+        && isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'preferredLang', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['preferredLang', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId) && isVerified();
+
+      // ==================== User Saved Optimization Runs ====================
+      match /runs/{runId} {
+        allow get: if isValidId(userId)
+          && isValidId(runId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(runId)
+          && isOwner(userId)
+          && isVerified()
+          && hasValidSavedRunCreateKeys(incoming())
+          && isValidSavedRun(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidSavedRun(incoming())
+          && isValidId(userId)
+          && isValidId(runId)
+          && isOwner(userId)
+          && isVerified()
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'updatedAt']);
+
+        allow delete: if isValidId(userId)
+          && isValidId(runId)
+          && isOwner(userId)
+          && isVerified()
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

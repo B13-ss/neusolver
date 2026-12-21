@@ -432,15 +432,26 @@ app.get('/v1/demo', async (req, res) => {
   }
 });
 
-// Serve static assets, examples, benchmarks, data, and docs/index.html
+// Serve static assets, examples, benchmarks, data, and two web apps (/ showcase, /studio workbench)
+app.get('/firebase-applet-config.json', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'firebase-applet-config.json'));
+});
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use('/examples', express.static(path.join(__dirname, 'examples')));
 app.use('/benchmarks', express.static(path.join(__dirname, 'benchmarks')));
 app.use('/data', express.static(path.join(__dirname, 'data')));
-app.use(express.static(path.join(__dirname, 'docs')));
+app.use(express.static(path.join(__dirname, 'docs'), { index: false }));
+
+app.get('/', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'docs', 'landing.html'));
+});
+
+app.get('/studio', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'docs', 'index.html'));
+});
 
 app.get('*', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'docs', 'index.html'));
+  res.sendFile(path.join(__dirname, 'docs', 'landing.html'));
 });
 
 const server = http.createServer(app);
