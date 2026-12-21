@@ -1,93 +1,80 @@
-# NeuSolver
+# NeuSolver v0.9.0 (NOVA Route)
 
-**Neural-Symbolic Optimization Technologies**  
-*Solve Smarter. Move Further.*
+**Neuro-Symbolic EVRPTW-NL Optimization Studio** — interactive web workbench powered by Node.js/Express with first-principles longitudinal vehicle physics, cold-weather battery derating, risk-aware Pareto guidance, live Leaflet.js + OpenStreetMap routing, streaming SSE/WebSocket solvers, exact binary MILP, and an independent physics auditor.
 
-NeuSolver is a unified optimization platform organized around a reusable mathematical core and domain-specific vertical engines.
+---
 
-## Repository architecture
+## Architecture
 
-```text
-neusolver/
-├── src/neusolver/
-│   ├── core/
-│   │   ├── model.py          # Small modeling facade; SciPy/HiGHS MILP backend
-│   │   └── neural.py         # Explicit extension point for learned guidance
-│   ├── verticals/evrp/       # NOVA Route EVRPTW heuristic engine
-│   └── api/server.py         # Unified REST API
-├── examples/                 # EVRPTW demo instance
-├── tests/
-└── assets/                   # Brand assets
-```
+- **`physics.js`** — First-principles longitudinal vehicle dynamics & risk engine:
+  - ISA atmosphere (`airDensityKgM3`), aerodynamic drag (`cd`, `frontal_area_m2`), headwind projection, speed-dependent rolling resistance, drivetrain efficiency curve, curvature cornering speed caps, SOC-limited regenerative braking, HVAC auxiliary load, and cold-weather battery derating (`usableBatteryFraction`).
+  - `TimeDependentTravelTimeModel` with damped midpoint fixed-point solver and FIFO verification.
+  - Great-circle Haversine distance (`haversineKm`) and local tangent-plane projection (`projectLatLonToKm`).
+  - Monte-Carlo logit-noise ensemble uncertainty (`neuralEnsembleUncertainty` — zero probability inversion on blocked/zero arcs).
+  - Single-source multi-objective **Pareto Label-Setting Router** (time, energy, risk) with discrete `CVaR_alpha`.
+  - **Ornstein-Uhlenbeck storm scenario generator** with greedy O(N·K) **Wasserstein-1** scenario reduction.
+  - Strict JSON serialization (`finiteMatrixToJson`) converting `Infinity`, `-Infinity`, and `NaN` to `null`.
+- **`evrp.js`** — Hybrid EVRPTW-NL engine (`ALNS` + Contextual Bandit `UCB1`/`Thompson`/`Roulette` + 10-feature Physics-GNN edge scorer + Route-Pool Set-Partitioning Branch-and-Bound + independent `auditSolution` + exact binary Branch-and-Bound MILP solver). Enforces blocked corridors, station outages, CC-CV charging taper, and cold-weather battery derating identically in solver and auditor.
+- **`server.js`** — Express + WebSocket API server on port `3000` with TTL/bounded async job storage, SSE/WS backpressure guards, and strict `422` validation.
+- **`docs/index.html`** — Interactive studio UI featuring:
+  - Dual-mode **Leaflet.js + OpenStreetMap** map layer (with automatic offline HiDPI Canvas fallback) and real-world presets (`bavaria_alps_geo`, `carpathians_corridor_geo`).
+  - Live weather & risk controls (Ambient Temp, Headwind, Risk Aversion, Longitudinal Dynamics, Pareto guidance).
+  - All 6 map editing tools (`Inspect`, `+ Customer`, `+ Charger`, `Outage`, `+ Storm`, `Block Road`).
+  - **MILP Studio**, **Benchmarks** (historical Python/C++20 CSV artifacts — clearly separated from live Node.js timings), and **API Explorer**.
+- **`tests/studio.test.js`** — Automated `node:test` verification suite covering physics invariants, risk/Pareto math, independent auditor tamper detection, and live HTTP endpoints.
 
-## What is implemented
+---
 
-- A unified Python package named `neusolver`.
-- A general linear/MILP modeling facade with continuous, integer and binary variables.
-- MILP optimization through SciPy's `milp` interface (HiGHS backend).
-- NOVA Route's constraint-first EVRPTW engine, including multi-vehicle assignment, time windows, battery constraints, charging stops, ALNS, regret repair and local search.
-- Unified FastAPI endpoints: `/v1/solve_milp` and `/v1/solve_evrp`.
-- Tests for a binary MILP and the EVRPTW demo.
-
-## Important scope and honest limitations
-
-This is an integrated research prototype, not a Gurobi competitor yet. The MILP core delegates to SciPy/HiGHS; it does not contain a proprietary branch-and-bound implementation. The EVRP vertical is a heuristic and does not prove optimality. The neural module is an extension point only: no trained GNN, learned branching policy, CUDA kernel, or warm-start integration is claimed in this release.
-
-The earlier proposed EVRP-to-MILP formulation is intentionally not wired in: its battery/charging and route-structure constraints need a rigorous formulation and validation before they can safely be used for feasibility claims. The EVRP vertical therefore continues to use the existing validated evaluator and heuristic path.
-
-## Install
+## Quick Start
 
 ```bash
-python -m venv .venv
-# Linux/macOS
-source .venv/bin/activate
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-pip install -e '.[api,dev]'
+npm install
+npm test        # Run automated unit & API integration tests
+npm run lint    # Syntax validation across physics.js, evrp.js, server.js, tests/studio.test.js
+npm start       # Launch studio at http://localhost:3000
 ```
 
-## Run tests
+---
+
+## API Endpoints
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Engine version (`0.9.0`), backend capabilities, active jobs |
+| `GET` | `/v1/presets` | Real-geo (`bavaria_alps_geo`, `carpathians_corridor_geo`) & synthetic presets |
+| `GET` | `/v1/benchmarks` | Historical audit CSVs (`benchmarks/*.csv`) and `data/bandit_priors.json` |
+| `GET` | `/v1/demo` | Synthetic EVRPTW-NL demo (`n_customers`, `iterations`, `seed`, `terrain`) |
+| `POST` | `/v1/terrain_physics` | Square `(N×N)` longitudinal physics edge matrices, `usable_battery_frac`, optional `fifo_ok` (JSON-safe: `Infinity` → `null`) |
+| `POST` | `/v1/neuro_guidance` | MC ensemble uncertainty, `risk_matrix`, `cvar_90`, OU/W1 storm weights, and per-customer Pareto paths |
+| `POST` | `/v1/solve_evrp` | Full EVRPTW-NL solve with independent audit report |
+| `POST` | `/v1/solve_evrp/stream` | Server-Sent Events (`progress` / `result` / `error`) |
+| `WS` | `/v1/ws/solve_evrp` | Bidirectional WebSocket streaming with live cancel |
+| `POST` | `/v1/solve_evrp/async` | Background solve job returning `job_id` (TTL evicted) |
+| `GET` | `/v1/jobs/:jobId` | Poll async job status & telemetry |
+| `POST` | `/v1/jobs/:jobId/cancel` | Cancel running async job |
+| `POST` | `/v1/audit` | Independent first-principles audit of any solution |
+| `POST` | `/v1/solve_milp` | Exact binary Branch-and-Bound MILP solver (up to 20 variables) |
+
+---
+
+## Scope & Historical Artifacts
+
+- This repository snapshot runs as a self-contained **Node.js** web studio (`physics.js`, `evrp.js`, `server.js`, `docs/index.html`).
+- Files in `benchmarks/*.csv` and `data/bandit_priors.json` are historical measurements from the Python/C++20 research releases and are labeled separately from live Node.js runtimes.
+- Heuristic EVRPTW solutions do not claim global optimality unless explicitly stated (`optimality_proven: false`).
+
+---
+
+## Pushing to GitHub (`B13-ss/neusolver`)
+
+From a local terminal after syncing/exporting this workspace:
 
 ```bash
-pytest -q
+git status
+git add .
+git commit -m "feat: upgrade NeuSolver to v0.9.0 (NOVA Route) with longitudinal physics, Pareto risk guidance, Leaflet OSM maps, and test suite"
+git remote add origin https://github.com/B13-ss/neusolver.git  # skip if already set
+git push -u origin main
 ```
 
-## Run the API
-
-```bash
-uvicorn neusolver.api.server:app --reload
-```
-
-Open `http://127.0.0.1:8000/docs` for interactive API documentation.
-
-## API examples
-
-### MILP
-
-`POST /v1/solve_milp`
-
-```json
-{
-  "objective": [3, 2],
-  "sense": "max",
-  "constraints": [{"coeffs": [2, 1], "sense": "<=", "rhs": 2}],
-  "lb": [0, 0], "ub": [1, 1], "vtypes": ["B", "B"]
-}
-```
-
-### EVRPTW
-
-`POST /v1/solve_evrp`
-
-```json
-{
-  "problem": {"depot": {}, "customers": [], "vehicles": []},
-  "iterations": 600,
-  "seed": 17
-}
-```
-
-Use `examples/evrptw_demo.json` for a complete EVRP payload.
-
-## Brand
-
-The official identity is **NeuSolver**, minimal black/white with a restrained electric-blue accent. The first vertical product remains **NOVA Route**.
+In AI Studio, you can also click the inline **GitHub** button to sync directly to your repository.

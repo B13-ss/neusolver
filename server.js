@@ -8,20 +8,27 @@ import cors from 'cors';
 import { WebSocketServer } from 'ws';
 import {
   auditSolution,
+  computeProblemGuidance,
   getPresetScenarios,
   loadBanditPriors,
   makeSyntheticSchneiderInstance,
   problemFromDict,
+  resolvePhysicsParams,
   solveEvrp,
   solveMilp,
 } from './evrp.js';
+import {
+  TimeDependentTravelTimeModel,
+  computePhysicsEdgeMatrices,
+  finiteMatrixToJson,
+} from './physics.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = '0.0.0.0';
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const JOB_TTL_MS = 15 * 60 * 1000;
 const MAX_JOBS = 100;
 
@@ -94,6 +101,12 @@ app.get('/health', (_req, res) => {
       'async_jobs_ttl',
       'physics_gnn_10feat',
       'terrain_hazards',
+      'terrain_physics',
+      'neuro_guidance',
+      'longitudinal_dynamics',
+      'pareto_label_setting',
+      'ou_storm_reduction',
+      'leaflet_osm_map',
       'blocked_corridors',
       'station_outages',
       'route_pool_set_partitioning',
@@ -137,10 +150,75 @@ app.post('/v1/audit', (req, res) => {
   try {
     const body = req.body ?? {};
     const problem = problemFromDict(body.problem);
+    const physicsParams = resolvePhysicsParams(problem, body);
     const report = auditSolution(problem, body.result ?? {}, {
       useTerrain: body.use_terrain !== false,
+      physicsParams,
     });
     res.json(report);
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+  }
+});
+
+app.post('/v1/terrain_physics', (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const distKm = body.dist_km;
+    if (!Array.isArray(distKm) || distKm.length < 1 || distKm.length > 250) {
+      res.status(422).json({ detail: 'dist_km must be a non-empty square matrix with size in [1, 250]' });
+      return;
+    }
+    const mats = computePhysicsEdgeMatrices({
+      distKm,
+      baseSpeedKmph: body.base_speed_kmph ?? 70.0,
+      elevM: body.elev_m ?? null,
+      curvatureKmInv: body.curvature_km_inv ?? null,
+      ambientTempC: body.ambient_temp_c ?? 20.0,
+      windHeadwindKmh: body.wind_headwind_kmh ?? 0.0,
+      stormZones: body.storm_zones ?? [],
+      blockedEdges: body.blocked_edges ?? [],
+      offlineStations: body.offline_stations ?? [],
+      params: body.params ?? null,
+      payloadDeliveredFrac: body.payload_delivered_frac ?? 0.0,
+      soc: body.soc ?? 0.8,
+    });
+
+    let fifoOk = null;
+    if (body.speed_profile !== undefined && body.speed_profile !== null) {
+      const tdModel = new TimeDependentTravelTimeModel(body.speed_profile);
+      fifoOk = tdModel.verifyFifo(Number(body.fifo_dist_km ?? 25.0), Number(body.fifo_grid_min ?? 360));
+    }
+
+    res.json({
+      time_min: finiteMatrixToJson(mats.time_min, 4),
+      energy_kwh: finiteMatrixToJson(mats.energy_kwh, 4),
+      effective_speed_kmph: finiteMatrixToJson(mats.effective_speed_kmph, 3),
+      slope_pct: finiteMatrixToJson(mats.slope_pct, 5),
+      storm_severity: finiteMatrixToJson(mats.storm_severity, 4),
+      blocked_mask: mats.blocked_mask,
+      traction_force_n: finiteMatrixToJson(mats.traction_force_n, 2),
+      regen_fraction: finiteMatrixToJson(mats.regen_fraction, 4),
+      hvac_kwh: finiteMatrixToJson(mats.hvac_kwh, 4),
+      usable_battery_frac: Math.round(mats.usable_battery_frac * 10000) / 10000,
+      fifo_ok: fifoOk,
+    });
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+  }
+});
+
+app.post('/v1/neuro_guidance', (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const problem = problemFromDict(body.problem);
+    const totalNodes = 1 + problem.customers.length + problem.stations.length;
+    if (totalNodes > 100) {
+      res.status(422).json({ detail: `Instance has ${totalNodes} nodes; /v1/neuro_guidance supports up to 100 nodes.` });
+      return;
+    }
+    const result = computeProblemGuidance(problem, body);
+    res.json(result);
   } catch (err) {
     res.status(422).json({ detail: err.message });
   }
@@ -188,7 +266,7 @@ app.post('/v1/solve_evrp/stream', async (req, res) => {
     const { formatted } = await solveEvrp(problem, body, {
       isCancelled: () => cancelled,
       onProgress: (ev) => {
-        if (!cancelled) {
+        if (!cancelled && !res.writableNeedDrain && !res.writableEnded) {
           res.write(`event: progress\ndata: ${JSON.stringify(ev)}\n\n`);
         }
       },
@@ -275,9 +353,12 @@ app.post('/v1/jobs/:jobId/cancel', (req, res) => {
 });
 
 app.get('/v1/demo', async (req, res) => {
-  const nCustomers = Math.max(4, Math.min(100, Number(req.query.n_customers ?? 20)));
-  const iterations = Math.max(0, Math.min(1000, Number(req.query.iterations ?? 60)));
-  const seed = Number(req.query.seed ?? 2026);
+  const rawCust = Number(req.query.n_customers ?? 20);
+  const rawIter = Number(req.query.iterations ?? 60);
+  const rawSeed = Number(req.query.seed ?? 2026);
+  const nCustomers = Math.max(4, Math.min(100, Number.isFinite(rawCust) ? rawCust : 20));
+  const iterations = Math.max(0, Math.min(1000, Number.isFinite(rawIter) ? rawIter : 60));
+  const seed = Number.isFinite(rawSeed) ? rawSeed : 2026;
   const useBanditPriors = String(req.query.use_bandit_priors ?? 'true') !== 'false';
   const terrain = String(req.query.terrain ?? 'false') === 'true';
 
@@ -333,7 +414,7 @@ wss.on('connection', (ws) => {
       const { formatted } = await solveEvrp(problem, msg, {
         isCancelled: () => cancelled,
         onProgress: (ev) => {
-          if (!cancelled && ws.readyState === 1) {
+          if (!cancelled && ws.readyState === 1 && ws.bufferedAmount < 1_000_000) {
             ws.send(JSON.stringify({ type: 'progress', data: ev }));
           }
         },
@@ -353,6 +434,11 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`NeuSolver v${VERSION} server running at http://${HOST}:${PORT}`);
-});
+const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isMainModule) {
+  server.listen(PORT, HOST, () => {
+    console.log(`NeuSolver v${VERSION} server running at http://${HOST}:${PORT}`);
+  });
+}
+
+export { app, server, wss };

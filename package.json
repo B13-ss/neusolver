@@ -1,14 +1,15 @@
 {
   "name": "neusolver",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
-  "description": "Neuro-Symbolic optimization engine with MILP core and EVRPTW-NL vertical",
+  "description": "Neuro-Symbolic EVRPTW-NL optimization studio with longitudinal vehicle physics, risk-aware Pareto guidance, real-world Leaflet maps, and MILP core",
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check evrp.js",
-    "lint": "node --check server.js && node --check evrp.js"
+    "test": "node --test tests/studio.test.js",
+    "build": "node --check physics.js && node --check evrp.js && node --check server.js && node --check tests/studio.test.js",
+    "lint": "node --check physics.js && node --check evrp.js && node --check server.js && node --check tests/studio.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

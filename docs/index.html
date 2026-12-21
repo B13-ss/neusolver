@@ -4,13 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#101828" />
-  <meta name="description" content="NeuSolver v0.8.0 — Interactive Neuro-Symbolic Optimization Workbench for EVRPTW-NL, Terrain Hazards, Bandit ALNS, Set-Partitioning, and Exact Binary MILP." />
-  <title>NeuSolver — Neuro-Symbolic Optimization Studio</title>
+  <meta name="description" content="NeuSolver v0.9.0 (NOVA Route) — Neuro-Symbolic EVRPTW-NL studio with longitudinal vehicle physics, cold-weather derating, Pareto risk guidance, real-world Leaflet maps, and exact binary MILP." />
+  <title>NeuSolver v0.9.0 — NOVA Route Optimization Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script>
     tailwind.config = {
       theme: {
@@ -69,6 +71,9 @@
     }
     .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
     .scroll-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+    #leafletMap .leaflet-tile-pane { filter: saturate(0.85) contrast(1.03); }
+    .leaflet-container { font-family: 'DM Sans', system-ui, sans-serif; background: #0B1220; }
+    .leaflet-div-icon { background: transparent; border: none; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -115,9 +120,9 @@
       <!-- Compact context bar -->
       <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-3 border-b border-slate-200">
         <div>
-          <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">EVRPTW-NL Optimization Workbench</h1>
+          <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">NOVA Route · EVRPTW-NL Studio</h1>
           <p class="text-sm text-inkMuted mt-1">
-            Live neuro-symbolic solver · Terrain &amp; hazard overlays · Contextual Bandit ALNS · First-principles physics auditor
+            v0.9.0 · Longitudinal vehicle physics · Cold-weather battery derating · Pareto risk guidance · Live OpenStreetMap routing
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -249,6 +254,52 @@
             </div>
           </div>
 
+          <!-- v0.9.0 Longitudinal Physics & Risk Controls -->
+          <div class="pt-4 border-t border-slate-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-ink">Physics &amp; Risk</span>
+              <span id="usableBattBadge" class="text-[11px] font-mono text-inkMuted tabular-nums">Batt: 100%</span>
+            </div>
+
+            <label class="flex items-center justify-between cursor-pointer text-xs text-ink">
+              <span>Longitudinal Dynamics (Aero/HVAC)</span>
+              <input id="chkLongitudinal" type="checkbox" checked class="w-4 h-4 accent-brand" />
+            </label>
+
+            <label class="flex items-center justify-between cursor-pointer text-xs text-ink">
+              <span>Pareto + OU Risk Guidance</span>
+              <input id="chkPareto" type="checkbox" checked class="w-4 h-4 accent-brand" />
+            </label>
+
+            <div>
+              <div class="flex justify-between text-xs text-inkMuted mb-1">
+                <label for="tempRange">Ambient Temp (°C)</label>
+                <span id="tempVal" class="font-mono font-semibold text-ink tabular-nums">-4 °C</span>
+              </div>
+              <input id="tempRange" type="range" min="-20" max="40" step="1" value="-4" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs text-inkMuted mb-1">
+                <label for="windRange">Headwind (km/h)</label>
+                <span id="windVal" class="font-mono font-semibold text-ink tabular-nums">18 km/h</span>
+              </div>
+              <input id="windRange" type="range" min="-30" max="60" step="2" value="18" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs text-inkMuted mb-1">
+                <label for="riskRange">Risk Aversion</label>
+                <span id="riskVal" class="font-mono font-semibold text-ink tabular-nums">0.60</span>
+              </div>
+              <input id="riskRange" type="range" min="0" max="1" step="0.05" value="0.6" class="w-full" />
+            </div>
+
+            <button id="analyzeRiskBtn" type="button" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white hover:border-brand hover:text-brand text-xs font-semibold text-ink transition-colors">
+              Analyze Risk &amp; Pareto
+            </button>
+          </div>
+
           <div class="pt-4 border-t border-slate-200 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-ink">Scenario Summary</span>
@@ -271,11 +322,18 @@
               <button type="button" data-tool="storm" class="tool-btn px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs font-medium text-ink whitespace-nowrap">+ Storm</button>
               <button type="button" data-tool="barrier" class="tool-btn px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs font-medium text-ink whitespace-nowrap">Block Road</button>
             </div>
-            <span id="toolHint" class="text-[11px] text-subtle">Click any node to inspect details</span>
+            <div class="flex items-center gap-2">
+              <div class="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[11px] font-medium" role="group" aria-label="Map layer mode">
+                <button id="modeMapBtn" type="button" class="px-2 py-1 rounded bg-ink text-white transition-colors">OSM Map</button>
+                <button id="modeCanvasBtn" type="button" class="px-2 py-1 rounded text-inkMuted hover:text-ink transition-colors">Canvas</button>
+              </div>
+              <span id="toolHint" class="text-[11px] text-subtle hidden sm:inline">Click any node to inspect details</span>
+            </div>
           </div>
 
-          <!-- Canvas Container -->
+          <!-- Dual Map Container (Live Leaflet OSM + Offline HiDPI Canvas fallback) -->
           <div class="relative flex-1 min-h-[440px] lg:min-h-[540px] bg-[#0B1220]">
+            <div id="leafletMap" class="absolute inset-0 z-10 hidden"></div>
             <canvas id="routeCanvas" class="w-full h-full block cursor-crosshair"></canvas>
             <div id="canvasTooltip" class="hidden pointer-events-none absolute z-20 rounded-lg bg-ink/95 text-white px-2.5 py-1.5 text-[11px] font-mono border border-slate-700 shadow-lg"></div>
           </div>
@@ -322,6 +380,21 @@
             <h2 class="text-xs font-semibold text-ink mb-2">Active Bandit Operator Rewards</h2>
             <div class="relative h-40">
               <canvas id="liveBanditChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Risk & Pareto Frontier Card -->
+          <div id="riskParetoCard" class="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-semibold text-ink">Risk &amp; Pareto Frontier</h2>
+              <span id="cvarBadge" class="font-mono text-[11px] text-subtle tabular-nums">CVaR90: —</span>
+            </div>
+            <div id="riskSummaryStats" class="grid grid-cols-2 gap-1.5 font-mono text-[11px] text-inkMuted tabular-nums">
+              <span>Epistemic σ: —</span>
+              <span>OU Zones: —</span>
+            </div>
+            <div id="paretoPathsList" class="text-[11px] font-mono text-subtle space-y-1 max-h-36 overflow-y-auto scroll-thin">
+              Click "Analyze Risk &amp; Pareto" or run solve to inspect non-dominated paths to the selected customer.
             </div>
           </div>
 
@@ -558,9 +631,13 @@
     const state = {
       view: 'workbench',
       presets: [],
-      activePresetId: 'alpine_terrain_24',
+      activePresetId: 'bavaria_alps_geo',
+      viewMode: 'canvas',
+      leafletMap: null,
+      leafletLayers: null,
       problem: null,
       result: null,
+      guidance: null,
       tool: 'inspect',
       barrierStart: null,
       selectedNodeId: null,
@@ -579,14 +656,34 @@
       activeApiIdx: 0,
     };
 
+    const EARTH_RADIUS_KM = 6371.0088;
+    function projectLatLon(lat, lon, lat0, lon0) {
+      const toRad = Math.PI / 180;
+      return {
+        x: Math.round(((lon - lon0) * toRad * EARTH_RADIUS_KM * Math.cos(lat0 * toRad)) * 1000) / 1000,
+        y: Math.round(((lat - lat0) * toRad * EARTH_RADIUS_KM) * 1000) / 1000,
+      };
+    }
+
+    function computeUsableBatteryPct(tempC) {
+      const deficit = Math.max(0, 5.0 - tempC);
+      return Math.max(0.5, Math.min(1.0, 1.0 - deficit * 0.01));
+    }
+
+    function isGeoProblem(p = state.problem) {
+      return !!(p && p.depot && Number.isFinite(p.depot.lat) && Number.isFinite(p.depot.lon));
+    }
+
     const API_ENDPOINTS = [
-      { method: 'GET', path: '/health', desc: 'Backend capability & readiness report' },
-      { method: 'GET', path: '/v1/presets', desc: 'Playable EVRPTW-NL benchmark scenarios' },
+      { method: 'GET', path: '/health', desc: 'Backend capability & readiness report (v0.9.0)' },
+      { method: 'GET', path: '/v1/presets', desc: 'Real-geo & synthetic EVRPTW-NL scenarios' },
       { method: 'GET', path: '/v1/demo?n_customers=12&iterations=40&terrain=true', desc: 'Synthetic terrain + CC-CV demo solve & audit' },
       { method: 'GET', path: '/v1/benchmarks', desc: 'Historical audit CSVs & bandit priors' },
+      { method: 'POST', path: '/v1/terrain_physics', desc: 'Longitudinal edge matrices + FIFO check', body: { dist_km: [[0, 14.5, 22.0], [14.5, 0, 12.0], [22.0, 12.0, 0]], base_speed_kmph: 75, elev_m: [519, 708, 913], ambient_temp_c: -4, wind_headwind_kmh: 18, storm_zones: [[0, 1, 0.45]], blocked_edges: [[0, 2]], speed_profile: [[0, 75], [480, 42], [720, 70], [1440, 75]] } },
+      { method: 'POST', path: '/v1/neuro_guidance', desc: 'MC uncertainty, CVaR, OU/W1 & Pareto frontier', dynamicBody: () => ({ problem: state.problem, ambient_temp_c: Number(el('tempRange').value), wind_headwind_kmh: Number(el('windRange').value), risk_aversion: Number(el('riskRange').value), n_ensemble: 12, n_scenarios: 48, n_keep_scenarios: 4 }) },
       { method: 'POST', path: '/v1/solve_milp', desc: 'Exact Branch-and-Bound binary MILP', body: { objective: [12, 9, 15, 7, 11], sense: 'max', constraints: [{ coeffs: [4, 3, 5, 2, 4], sense: '<=', rhs: 10 }], vtypes: ['B', 'B', 'B', 'B', 'B'] } },
-      { method: 'POST', path: '/v1/solve_evrp', desc: 'Full EVRPTW-NL solve on active scenario', dynamicBody: () => ({ problem: state.problem, iterations: Number(el('iterRange').value), neural_weight: Number(el('nwRange').value), bandit_mode: el('banditSelect').value, acceptance: el('acceptSelect').value, use_terrain: el('chkTerrain').checked, use_bandit_priors: el('chkPriors').checked, use_set_partitioning: el('chkSp').checked }) },
-      { method: 'POST', path: '/v1/audit', desc: 'Independent first-principles audit', dynamicBody: () => ({ problem: state.problem, result: state.result ?? { routes: {}, unassigned_customers: (state.problem?.customers ?? []).map(c => c.id) }, use_terrain: el('chkTerrain').checked }) },
+      { method: 'POST', path: '/v1/solve_evrp', desc: 'Full v0.9.0 EVRPTW-NL solve on active scenario', dynamicBody: () => ({ problem: state.problem, iterations: Number(el('iterRange').value), neural_weight: Number(el('nwRange').value), bandit_mode: el('banditSelect').value, acceptance: el('acceptSelect').value, use_terrain: el('chkTerrain').checked, use_bandit_priors: el('chkPriors').checked, use_set_partitioning: el('chkSp').checked, use_longitudinal_physics: el('chkLongitudinal').checked, use_pareto_guidance: el('chkPareto').checked, ambient_temp_c: Number(el('tempRange').value), wind_headwind_kmh: Number(el('windRange').value), risk_aversion: Number(el('riskRange').value) }) },
+      { method: 'POST', path: '/v1/audit', desc: 'Independent first-principles audit', dynamicBody: () => ({ problem: state.problem, result: state.result ?? { routes: {}, unassigned_customers: (state.problem?.customers ?? []).map(c => c.id) }, use_terrain: el('chkTerrain').checked, use_longitudinal_physics: el('chkLongitudinal').checked, ambient_temp_c: Number(el('tempRange').value), wind_headwind_kmh: Number(el('windRange').value) }) },
     ];
 
     const el = (id) => document.getElementById(id);
@@ -616,7 +713,7 @@
           : 'mob-nav px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 whitespace-nowrap shrink-0';
       });
       if (view === 'workbench') {
-        requestAnimationFrame(() => drawCanvas());
+        requestAnimationFrame(() => renderActiveMap(false));
       } else if (view === 'benchmarks' && !state.benchData) {
         loadBenchmarks();
       } else if (view === 'api') {
@@ -626,6 +723,66 @@
     document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
     document.querySelectorAll('[data-view-jump]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); switchView('workbench'); }));
     el('headerRunBtn').addEventListener('click', () => { switchView('workbench'); runSolve('sse'); });
+
+    // ======================== MAP MODE TOGGLE ========================
+    function setViewMode(mode, fitBounds = true) {
+      const canUseLeaflet = typeof window.L !== 'undefined' && isGeoProblem();
+      if (mode === 'map' && !canUseLeaflet) {
+        if (typeof window.L === 'undefined') toast('Leaflet offline — using high-DPI Canvas fallback');
+        else toast('Switch to a Real Geo preset for live OpenStreetMap tiles');
+        mode = 'canvas';
+      }
+      state.viewMode = mode;
+      const mapDiv = el('leafletMap');
+      const canvasEl = el('routeCanvas');
+      const mapBtn = el('modeMapBtn');
+      const canBtn = el('modeCanvasBtn');
+      if (mode === 'map') {
+        mapDiv.classList.remove('hidden');
+        canvasEl.classList.add('hidden');
+        mapBtn.className = 'px-2 py-1 rounded bg-ink text-white transition-colors';
+        canBtn.className = 'px-2 py-1 rounded text-inkMuted hover:text-ink transition-colors';
+        ensureLeafletMap();
+        setTimeout(() => {
+          if (state.leafletMap) {
+            state.leafletMap.invalidateSize();
+            renderLeafletLayer(fitBounds);
+          }
+        }, 40);
+      } else {
+        mapDiv.classList.add('hidden');
+        canvasEl.classList.remove('hidden');
+        canBtn.className = 'px-2 py-1 rounded bg-ink text-white transition-colors';
+        mapBtn.className = 'px-2 py-1 rounded text-inkMuted hover:text-ink transition-colors';
+        requestAnimationFrame(() => drawCanvas());
+      }
+    }
+    el('modeMapBtn').addEventListener('click', () => setViewMode('map', true));
+    el('modeCanvasBtn').addEventListener('click', () => setViewMode('canvas', false));
+
+    function renderActiveMap(fitBounds = false) {
+      if (state.viewMode === 'map' && typeof window.L !== 'undefined' && isGeoProblem()) {
+        ensureLeafletMap();
+        renderLeafletLayer(fitBounds);
+      } else {
+        drawCanvas();
+      }
+    }
+
+    function updatePhysicsLabels() {
+      const t = Number(el('tempRange').value);
+      const w = Number(el('windRange').value);
+      const r = Number(el('riskRange').value);
+      const longOn = el('chkLongitudinal').checked;
+      el('tempVal').textContent = `${t} °C`;
+      el('windVal').textContent = `${w} km/h`;
+      el('riskVal').textContent = r.toFixed(2);
+      const pct = longOn ? Math.round(computeUsableBatteryPct(t) * 100) : 100;
+      el('usableBattBadge').textContent = `Batt: ${pct}%`;
+      el('usableBattBadge').className = pct < 90
+        ? 'text-[11px] font-mono text-amber-700 font-semibold tabular-nums'
+        : 'text-[11px] font-mono text-inkMuted tabular-nums';
+    }
 
     // ======================== PRESETS & SCENARIO ========================
     async function loadPresets() {
@@ -645,14 +802,27 @@
       state.problem = deepClone(preset.problem);
       state.problem.hazards = state.problem.hazards ?? { zones: [], barriers: [], disabled_stations: [] };
       state.result = null;
-      state.selectedNodeId = state.problem.depot.id;
+      state.guidance = null;
+      state.selectedNodeId = state.problem.customers[0]?.id ?? state.problem.depot.id;
       state.barrierStart = null;
       el('presetDesc').textContent = preset.description;
       el('iterRange').value = String(preset.defaultIterations);
       el('iterVal').textContent = String(preset.defaultIterations);
+
+      if (state.problem.physics_params) {
+        el('chkLongitudinal').checked = true;
+        el('tempRange').value = String(state.problem.physics_params.ambient_temp_c ?? 20);
+        el('windRange').value = String(state.problem.physics_params.wind_headwind_kmh ?? 0);
+      } else {
+        el('chkLongitudinal').checked = false;
+        el('tempRange').value = '20';
+        el('windRange').value = '0';
+      }
+      updatePhysicsLabels();
       updateScenarioCounts();
       renderNodeInspector();
-      drawCanvas();
+      renderRiskParetoCard();
+      setViewMode(isGeoProblem() && typeof window.L !== 'undefined' ? 'map' : 'canvas', true);
       if (autoSolve) runSolve('sse');
     }
 
@@ -660,9 +830,10 @@
       const p = state.problem;
       if (!p) return;
       const hz = p.hazards ?? { zones: [], barriers: [], disabled_stations: [] };
+      const geoTag = isGeoProblem(p) ? ' · WGS84 Haversine' : ' · Planar km';
       el('scenarioCounts').textContent =
         `${p.customers.length} customers · ${p.stations.length} chargers (${hz.disabled_stations.length} offline) · ${p.vehicles.length} EVs\n` +
-        `${hz.zones.length} storm zones · ${hz.barriers.length} blocked corridors · road ${p.road_factor}×`;
+        `${hz.zones.length} storm zones · ${hz.barriers.length} blocked · road ${p.road_factor}×${geoTag}`;
     }
 
     el('presetSelect').addEventListener('change', (e) => applyPreset(e.target.value, true));
@@ -671,12 +842,17 @@
       state.problem.hazards = { zones: [], barriers: [], disabled_stations: [] };
       state.barrierStart = null;
       updateScenarioCounts();
-      drawCanvas();
+      renderActiveMap(false);
       toast('Hazards cleared');
     });
     el('iterRange').addEventListener('input', (e) => { el('iterVal').textContent = e.target.value; });
     el('nwRange').addEventListener('input', (e) => { el('nwVal').textContent = Number(e.target.value).toFixed(2); });
-    ['chkHeatmap', 'chkContours', 'chkTerrain'].forEach((id) => el(id).addEventListener('change', drawCanvas));
+    ['tempRange', 'windRange', 'riskRange', 'chkLongitudinal'].forEach((id) => {
+      el(id).addEventListener('input', updatePhysicsLabels);
+      el(id).addEventListener('change', updatePhysicsLabels);
+    });
+    ['chkHeatmap', 'chkContours', 'chkTerrain'].forEach((id) => el(id).addEventListener('change', () => renderActiveMap(false)));
+    el('analyzeRiskBtn').addEventListener('click', analyzeRiskAndPareto);
 
     // Import / Export JSON
     el('importJsonInput').addEventListener('change', async (e) => {
@@ -1022,6 +1198,115 @@
       drawCanvas();
     });
 
+    // ======================== SHARED MAP ACTION HANDLER ========================
+    function handleMapPlacement(wx, wy, hitNode = null, lat = null, lon = null) {
+      if (!state.problem) return;
+      const geo = isGeoProblem();
+      if (state.tool === 'inspect') {
+        if (hitNode) {
+          state.selectedNodeId = hitNode.id;
+          renderNodeInspector();
+          renderRiskParetoCard();
+          renderActiveMap(false);
+        }
+        return;
+      }
+      if (state.tool === 'customer') {
+        const id = `C${state.problem.customers.length + 1}u`;
+        const node = {
+          id,
+          x: wx,
+          y: wy,
+          kind: 'customer',
+          demand: Math.max(1, Math.round(state.problem.vehicles[0].capacity * 0.12)),
+          ready_time: 0,
+          due_time: Math.min(720, state.problem.depot.due_time ?? 720),
+          service_minutes: 12,
+          elevation_m: state.problem.depot.elevation_m ?? 0,
+        };
+        if (geo && Number.isFinite(lat) && Number.isFinite(lon)) {
+          node.lat = Math.round(lat * 10000) / 10000;
+          node.lon = Math.round(lon * 10000) / 10000;
+        }
+        state.problem.customers.push(node);
+        state.selectedNodeId = id;
+        updateScenarioCounts();
+        renderNodeInspector();
+        renderActiveMap(false);
+        toast(`Added customer ${id}`);
+        return;
+      }
+      if (state.tool === 'station') {
+        const id = `S${state.problem.stations.length}u`;
+        const node = {
+          id,
+          x: wx,
+          y: wy,
+          kind: 'station',
+          charging_power_kw: geo ? 120 : 60,
+          elevation_m: state.problem.depot.elevation_m ?? 0,
+        };
+        if (geo && Number.isFinite(lat) && Number.isFinite(lon)) {
+          node.lat = Math.round(lat * 10000) / 10000;
+          node.lon = Math.round(lon * 10000) / 10000;
+        }
+        state.problem.stations.push(node);
+        state.selectedNodeId = id;
+        updateScenarioCounts();
+        renderNodeInspector();
+        renderActiveMap(false);
+        toast(`Added station ${id}`);
+        return;
+      }
+      if (state.tool === 'outage') {
+        if (hitNode && hitNode.kind === 'station') {
+          const list = new Set(state.problem.hazards.disabled_stations ?? []);
+          if (list.has(hitNode.id)) { list.delete(hitNode.id); toast(`Restored station ${hitNode.id}`); }
+          else { list.add(hitNode.id); toast(`Disabled station ${hitNode.id}`); }
+          state.problem.hazards.disabled_stations = [...list];
+          updateScenarioCounts();
+          renderNodeInspector();
+          renderActiveMap(false);
+        } else {
+          toast('Click a charging station to toggle outage');
+        }
+        return;
+      }
+      if (state.tool === 'storm') {
+        const id = `Z${(state.problem.hazards.zones?.length ?? 0) + 1}`;
+        const zone = { id, x: wx, y: wy, radius: geo ? 10.0 : 4.5, speed_mult: 0.65, energy_mult: 1.32, label: 'Storm' };
+        if (geo && Number.isFinite(lat) && Number.isFinite(lon)) {
+          zone.lat = Math.round(lat * 10000) / 10000;
+          zone.lon = Math.round(lon * 10000) / 10000;
+        }
+        state.problem.hazards.zones.push(zone);
+        updateScenarioCounts();
+        renderActiveMap(false);
+        toast(`Placed storm zone ${id}`);
+        return;
+      }
+      if (state.tool === 'barrier') {
+        if (!state.barrierStart) {
+          state.barrierStart = { x: wx, y: wy, lat, lon };
+          toast('Click second point to complete road barrier');
+        } else {
+          const id = `B${(state.problem.hazards.barriers?.length ?? 0) + 1}`;
+          const br = { id, x1: state.barrierStart.x, y1: state.barrierStart.y, x2: wx, y2: wy, label: 'Blocked' };
+          if (geo && Number.isFinite(state.barrierStart.lat) && Number.isFinite(lat)) {
+            br.lat1 = Math.round(state.barrierStart.lat * 10000) / 10000;
+            br.lon1 = Math.round(state.barrierStart.lon * 10000) / 10000;
+            br.lat2 = Math.round(lat * 10000) / 10000;
+            br.lon2 = Math.round(lon * 10000) / 10000;
+          }
+          state.problem.hazards.barriers.push(br);
+          state.barrierStart = null;
+          updateScenarioCounts();
+          toast(`Added road barrier ${id}`);
+        }
+        renderActiveMap(false);
+      }
+    }
+
     canvas.addEventListener('click', (e) => {
       if (!state.problem) return;
       const r = canvas.getBoundingClientRect();
@@ -1030,78 +1315,215 @@
       const t = getTransform();
       const wx = Math.round(t.fromX(mx) * 10) / 10;
       const wy = Math.round(t.fromY(my) * 10) / 10;
-      const hit = findHitNode(mx, my);
-
-      if (state.tool === 'inspect') {
-        if (hit) { state.selectedNodeId = hit.id; renderNodeInspector(); drawCanvas(); }
-        return;
-      }
-      if (state.tool === 'customer') {
-        const nextIdx = state.problem.customers.length + 1;
-        const id = `C${nextIdx}u`;
-        state.problem.customers.push({
-          id,
-          x: wx,
-          y: wy,
-          kind: 'customer',
-          demand: Math.max(1, Math.round(state.problem.vehicles[0].capacity * 0.12)),
-          ready_time: 0,
-          due_time: Math.min(480, state.problem.depot.due_time ?? 480),
-          service_minutes: 10,
-          elevation_m: 0,
-        });
-        state.selectedNodeId = id;
-        updateScenarioCounts();
-        renderNodeInspector();
-        drawCanvas();
-        toast(`Added customer ${id}`);
-        return;
-      }
-      if (state.tool === 'station') {
-        const id = `S${state.problem.stations.length}u`;
-        state.problem.stations.push({ id, x: wx, y: wy, kind: 'station', charging_power_kw: 60, elevation_m: 0 });
-        state.selectedNodeId = id;
-        updateScenarioCounts();
-        renderNodeInspector();
-        drawCanvas();
-        toast(`Added station ${id}`);
-        return;
-      }
-      if (state.tool === 'outage') {
-        if (hit && hit.kind === 'station') {
-          const list = new Set(state.problem.hazards.disabled_stations ?? []);
-          if (list.has(hit.id)) { list.delete(hit.id); toast(`Restored station ${hit.id}`); }
-          else { list.add(hit.id); toast(`Disabled station ${hit.id}`); }
-          state.problem.hazards.disabled_stations = [...list];
-          updateScenarioCounts();
-          drawCanvas();
-        } else {
-          toast('Click a charging station to toggle outage');
-        }
-        return;
-      }
-      if (state.tool === 'storm') {
-        const id = `Z${(state.problem.hazards.zones?.length ?? 0) + 1}`;
-        state.problem.hazards.zones.push({ id, x: wx, y: wy, radius: 4.5, speed_mult: 0.65, energy_mult: 1.3, label: 'Storm' });
-        updateScenarioCounts();
-        drawCanvas();
-        toast(`Placed storm zone ${id}`);
-        return;
-      }
-      if (state.tool === 'barrier') {
-        if (!state.barrierStart) {
-          state.barrierStart = { x: wx, y: wy };
-          toast('Click second point to complete road barrier');
-        } else {
-          const id = `B${(state.problem.hazards.barriers?.length ?? 0) + 1}`;
-          state.problem.hazards.barriers.push({ id, x1: state.barrierStart.x, y1: state.barrierStart.y, x2: wx, y2: wy, label: 'Blocked' });
-          state.barrierStart = null;
-          updateScenarioCounts();
-          toast(`Added road barrier ${id}`);
-        }
-        drawCanvas();
-      }
+      handleMapPlacement(wx, wy, findHitNode(mx, my), null, null);
     });
+
+    // ======================== LEAFLET.JS REAL-WORLD MAP ========================
+    function ensureLeafletMap() {
+      if (state.leafletMap || typeof window.L === 'undefined') return;
+      const map = L.map('leafletMap', { zoomControl: true, preferCanvas: true });
+      const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+        attribution: '&copy; OpenStreetMap contributors',
+      });
+      let tileErrors = 0;
+      tiles.on('tileerror', () => {
+        tileErrors++;
+        if (tileErrors >= 6 && state.viewMode === 'map') {
+          toast('OSM tiles unreachable — switching to Canvas fallback');
+          setViewMode('canvas', false);
+        }
+      });
+      tiles.addTo(map);
+      state.leafletLayers = L.layerGroup().addTo(map);
+      map.on('click', (e) => {
+        if (!state.problem || !isGeoProblem()) return;
+        const { lat, lng } = e.latlng;
+        const proj = projectLatLon(lat, lng, state.problem.depot.lat, state.problem.depot.lon);
+        handleMapPlacement(proj.x, proj.y, null, lat, lng);
+      });
+      state.leafletMap = map;
+    }
+
+    function renderLeafletLayer(fitBounds = false) {
+      if (!state.leafletMap || !state.leafletLayers || !state.problem || !isGeoProblem()) return;
+      const group = state.leafletLayers;
+      group.clearLayers();
+
+      const nodes = getAllNodes().filter((n) => Number.isFinite(n.lat) && Number.isFinite(n.lon));
+      const nodeMap = Object.fromEntries(nodes.map((n) => [n.id, n]));
+      const hz = state.problem.hazards ?? { zones: [], barriers: [], disabled_stations: [] };
+      const disabledSet = new Set(hz.disabled_stations ?? []);
+
+      // Storm zones
+      for (const z of hz.zones ?? []) {
+        if (!Number.isFinite(z.lat) || !Number.isFinite(z.lon)) continue;
+        L.circle([z.lat, z.lon], {
+          radius: z.radius * 1000,
+          color: '#D97706',
+          weight: 1.5,
+          dashArray: '6 4',
+          fillColor: '#F59E0B',
+          fillOpacity: 0.16,
+          interactive: false,
+        }).addTo(group);
+      }
+
+      // GNN Edge Probability Heatmap
+      const gnnEdges = state.result?.metadata?.gnn_edges ?? [];
+      if (el('chkHeatmap').checked && gnnEdges.length) {
+        for (const e of gnnEdges) {
+          const a = nodeMap[e.from];
+          const b = nodeMap[e.to];
+          if (!a || !b) continue;
+          L.polyline([[a.lat, a.lon], [b.lat, b.lon]], {
+            color: '#1769E8',
+            opacity: Math.max(0.08, e.prob * 0.28),
+            weight: 1 + e.prob * 1.4,
+            interactive: false,
+          }).addTo(group);
+        }
+      }
+
+      // Solved routes
+      const routesObj = state.result?.routes ?? {};
+      const vids = Object.keys(routesObj);
+      const custColor = {};
+      vids.forEach((vid, idx) => {
+        const col = ROUTE_COLORS[idx % ROUTE_COLORS.length];
+        const r = routesObj[vid];
+        (r.customer_order ?? []).forEach((cid) => { custColor[cid] = col; });
+        const pts = (r.events ?? []).map((ev) => nodeMap[ev.node_id]).filter(Boolean).map((n) => [n.lat, n.lon]);
+        if (pts.length >= 2) {
+          const selected = !state.selectedVehicleId || state.selectedVehicleId === vid;
+          L.polyline(pts, {
+            color: col,
+            weight: selected ? 4 : 2.2,
+            opacity: selected ? 0.92 : 0.4,
+            interactive: false,
+          }).addTo(group);
+        }
+      });
+
+      // Blocked barriers
+      for (const b of hz.barriers ?? []) {
+        if ([b.lat1, b.lon1, b.lat2, b.lon2].every(Number.isFinite)) {
+          L.polyline([[b.lat1, b.lon1], [b.lat2, b.lon2]], {
+            color: '#EF4444',
+            weight: 4.5,
+            dashArray: '8 5',
+            interactive: false,
+          }).addTo(group);
+        }
+      }
+
+      // Node markers
+      for (const n of nodes) {
+        const isSel = n.id === state.selectedNodeId;
+        const off = disabledSet.has(n.id);
+        let html = '';
+        if (n.kind === 'depot') {
+          html = `<div style="width:16px;height:16px;background:#fff;border:2.5px solid #1769E8;border-radius:3px;box-shadow:0 1px 4px rgba(0,0,0,0.4)"></div>`;
+        } else if (n.kind === 'station') {
+          html = `<div style="width:14px;height:14px;background:${off ? '#475569' : '#F59E0B'};border:2px solid ${off ? '#EF4444' : '#101828'};border-radius:9999px;box-shadow:0 1px 4px rgba(0,0,0,0.35)"></div>`;
+        } else {
+          html = `<div style="width:${isSel ? 15 : 11}px;height:${isSel ? 15 : 11}px;background:${custColor[n.id] ?? '#1769E8'};border:${isSel ? '2.5px solid #101828' : '1.5px solid #fff'};border-radius:9999px;box-shadow:0 1px 4px rgba(0,0,0,0.35)"></div>`;
+        }
+        const marker = L.marker([n.lat, n.lon], {
+          icon: L.divIcon({ html, iconSize: [16, 16], iconAnchor: [8, 8] }),
+        }).addTo(group);
+        const label = n.kind === 'customer'
+          ? `${n.id} · d=${n.demand} · ${n.elevation_m ?? 0}m`
+          : n.kind === 'station'
+            ? `${n.id} · ${n.charging_power_kw}kW · ${off ? 'OFFLINE' : 'Active'}`
+            : `${n.id} (Depot) · ${n.elevation_m ?? 0}m`;
+        marker.bindTooltip(label, { direction: 'top', offset: [0, -8] });
+        marker.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          handleMapPlacement(n.x, n.y, n, n.lat, n.lon);
+        });
+      }
+
+      if (fitBounds && nodes.length > 0) {
+        const bounds = L.latLngBounds(nodes.map((n) => [n.lat, n.lon]));
+        state.leafletMap.fitBounds(bounds.pad(0.16), { animate: false });
+      }
+    }
+
+    // ======================== RISK & PARETO GUIDANCE ========================
+    async function analyzeRiskAndPareto() {
+      if (!state.problem) return;
+      el('analyzeRiskBtn').textContent = 'Analyzing...';
+      try {
+        const resp = await fetch('/v1/neuro_guidance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            problem: state.problem,
+            ambient_temp_c: Number(el('tempRange').value),
+            wind_headwind_kmh: Number(el('windRange').value),
+            risk_aversion: Number(el('riskRange').value),
+            n_ensemble: 12,
+            n_scenarios: 48,
+            n_keep_scenarios: 4,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          toast(`Risk analysis failed: ${data.detail ?? resp.statusText}`);
+          return;
+        }
+        state.guidance = data;
+        renderRiskParetoCard();
+        toast(`Risk analyzed · CVaR90 ${data.cvar_90.toFixed(3)}`);
+      } catch (err) {
+        toast(`Risk error: ${err.message}`);
+      } finally {
+        el('analyzeRiskBtn').textContent = 'Analyze Risk & Pareto';
+      }
+    }
+
+    function renderRiskParetoCard() {
+      const cvarEl = el('cvarBadge');
+      const statsEl = el('riskSummaryStats');
+      const listEl = el('paretoPathsList');
+      const g = state.guidance;
+      const rs = state.result?.metadata?.risk_summary;
+
+      if (!g && !rs) {
+        cvarEl.textContent = 'CVaR90: —';
+        statsEl.innerHTML = '<span>Epistemic σ: —</span><span>OU Zones: —</span>';
+        listEl.textContent = 'Click "Analyze Risk & Pareto" or run solve to inspect non-dominated paths to the selected customer.';
+        return;
+      }
+      const cvar = g?.cvar_90 ?? rs?.cvar_90 ?? 0;
+      const meanEpi = g?.mean_epistemic_std ?? rs?.mean_epistemic_std ?? 0;
+      const zones = g?.tracked_storm_corridors ?? rs?.tracked_storm_corridors ?? 0;
+      const weights = g?.scenario_weights ?? rs?.scenario_weights ?? [];
+
+      cvarEl.textContent = `CVaR90: ${Number(cvar).toFixed(3)}`;
+      statsEl.innerHTML = `<span>Epistemic σ: ${Number(meanEpi).toFixed(4)}</span><span>Storm Arcs: ${zones}</span>` +
+        (weights.length ? `<span class="col-span-2 text-subtle">W1 weights: [${weights.map((w) => w.toFixed(2)).join(', ')}]</span>` : '');
+
+      if (g?.pareto_advice) {
+        const custId = state.selectedNodeId && g.pareto_advice[state.selectedNodeId]
+          ? state.selectedNodeId
+          : Object.keys(g.pareto_advice)[0];
+        const paths = g.pareto_advice[custId] ?? [];
+        if (paths.length) {
+          listEl.innerHTML = `<div class="text-ink font-semibold mb-1">Depot → ${custId} (${paths.length} Pareto paths)</div>` +
+            paths.slice(0, 4).map((p, i) => `
+              <div class="p-1.5 rounded bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                <span class="truncate text-ink">#${i + 1} ${p.node_ids.join('→')}</span>
+                <span class="whitespace-nowrap text-subtle">${p.time_min.toFixed(0)}m · ${p.energy_kwh.toFixed(1)}kWh · r=${p.risk.toFixed(2)}</span>
+              </div>`).join('');
+        } else {
+          listEl.textContent = `No feasible Pareto path found to ${custId}.`;
+        }
+      } else {
+        listEl.textContent = 'Run "Analyze Risk & Pareto" to compute full per-customer non-dominated paths.';
+      }
+    }
 
     function renderNodeInspector() {
       const box = el('nodeInspector');
@@ -1110,24 +1532,27 @@
         box.textContent = 'Select a node on the map to inspect its parameters.';
         return;
       }
+      const posLabel = Number.isFinite(node.lat) && Number.isFinite(node.lon)
+        ? `${node.lat.toFixed(3)}, ${node.lon.toFixed(3)}`
+        : `(${node.x}, ${node.y})`;
       if (node.kind === 'depot') {
         const v0 = state.problem.vehicles[0];
         box.innerHTML = `<div class="font-semibold text-ink mb-1">Depot · ${node.id}</div>
           <div class="font-mono text-[11px] grid grid-cols-2 gap-1 tabular-nums">
-            <span>Pos: (${node.x}, ${node.y})</span><span>Elev: ${node.elevation_m ?? 0} m</span>
+            <span>Pos: ${posLabel}</span><span>Elev: ${node.elevation_m ?? 0} m</span>
             <span>Battery: ${v0.battery_kwh} kWh</span><span>Cap: ${v0.capacity}</span>
           </div>`;
       } else if (node.kind === 'station') {
         const off = (state.problem.hazards?.disabled_stations ?? []).includes(node.id);
         box.innerHTML = `<div class="flex items-center justify-between mb-1"><span class="font-semibold text-ink">Charger · ${node.id}</span><span class="font-mono text-[11px] ${off ? 'text-red-600' : 'text-amber-700'}">${off ? 'Offline' : 'Active'}</span></div>
           <div class="font-mono text-[11px] grid grid-cols-2 gap-1 tabular-nums">
-            <span>Pos: (${node.x}, ${node.y})</span><span>Power: ${node.charging_power_kw} kW</span>
+            <span>Pos: ${posLabel}</span><span>Power: ${node.charging_power_kw} kW</span>
             <span>Elev: ${node.elevation_m ?? 0} m</span><span>Type: CC-CV</span>
           </div>`;
       } else {
         box.innerHTML = `<div class="font-semibold text-ink mb-1">Customer · ${node.id}</div>
           <div class="font-mono text-[11px] grid grid-cols-2 gap-1 tabular-nums">
-            <span>Pos: (${node.x}, ${node.y})</span><span>Demand: ${node.demand}</span>
+            <span>Pos: ${posLabel}</span><span>Demand: ${node.demand}</span>
             <span>TW: [${node.ready_time}, ${node.due_time}]</span><span>Service: ${node.service_minutes} m</span>
             <span>Elev: ${node.elevation_m ?? 0} m</span>
           </div>`;
@@ -1166,6 +1591,11 @@
         use_terrain: el('chkTerrain').checked,
         use_bandit_priors: el('chkPriors').checked,
         use_set_partitioning: el('chkSp').checked,
+        use_longitudinal_physics: el('chkLongitudinal').checked,
+        use_pareto_guidance: el('chkPareto').checked,
+        ambient_temp_c: Number(el('tempRange').value),
+        wind_headwind_kmh: Number(el('windRange').value),
+        risk_aversion: Number(el('riskRange').value),
       };
       state.liveConvergence = [];
       state.selectedVehicleId = null;
@@ -1179,7 +1609,7 @@
         el('kpiDual').textContent = `Dual bound: ${Number(ev.dual_bound).toFixed(2)}`;
         if (ev.routes_snapshot) {
           state.result = { ...(state.result ?? {}), routes: ev.routes_snapshot };
-          drawCanvas();
+          renderActiveMap(false);
         }
         renderConvergenceChart(state.liveConvergence);
       };
@@ -1190,7 +1620,8 @@
         setSolvingUI(false, 'Complete');
         el('liveProgressLabel').textContent = `${res.status} · ${res.iterations} iters · ${res.metadata?.set_partitioning_status ?? ''}`;
         updateResultUI(res);
-        drawCanvas();
+        renderRiskParetoCard();
+        renderActiveMap(false);
       };
 
       const handleError = (msg) => {
@@ -1313,7 +1744,7 @@
       if (!state.selectedVehicleId || !vids.includes(state.selectedVehicleId)) state.selectedVehicleId = vids[0];
       sel.innerHTML = vids.map((v) => `<option value="${v}">${v}</option>`).join('');
       sel.value = state.selectedVehicleId;
-      sel.onchange = () => { state.selectedVehicleId = sel.value; renderVehicleDetails(res); drawCanvas(); };
+      sel.onchange = () => { state.selectedVehicleId = sel.value; renderVehicleDetails(res); renderActiveMap(false); };
 
       tabs.innerHTML = vids.map((v, i) => `
         <button type="button" data-vid="${v}" class="px-2.5 py-1 rounded-md text-xs font-mono border transition-colors ${v === state.selectedVehicleId ? 'bg-ink text-white border-ink' : 'bg-white text-inkMuted border-slate-200 hover:border-slate-400'}">
@@ -1323,7 +1754,7 @@
         state.selectedVehicleId = b.dataset.vid;
         sel.value = b.dataset.vid;
         renderVehicleControls(res);
-        drawCanvas();
+        renderActiveMap(false);
       }));
       renderVehicleDetails(res);
     }
@@ -1383,15 +1814,18 @@
           vals.push(ev.battery_departure_kwh);
         }
       });
+      const usableFrac = state.result?.metadata?.usable_battery_frac ?? 1.0;
+      const effCap = veh.battery_kwh * usableFrac;
+      const datasets = [
+        { label: 'SoC (kWh)', data: vals, borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.1)', fill: true, tension: 0.15, pointRadius: 2.5 },
+        { label: '80% CC-CV', data: labels.map(() => effCap * 0.8), borderColor: '#D97706', borderDash: [4, 4], pointRadius: 0, borderWidth: 1.3 },
+      ];
+      if (usableFrac < 0.999) {
+        datasets.push({ label: `Derated Cap (${Math.round(usableFrac * 100)}%)`, data: labels.map(() => effCap), borderColor: '#DC2626', borderDash: [3, 3], pointRadius: 0, borderWidth: 1.2 });
+      }
       state.charts.soc = new Chart(el('socChart').getContext('2d'), {
         type: 'line',
-        data: {
-          labels,
-          datasets: [
-            { label: 'SoC (kWh)', data: vals, borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.1)', fill: true, tension: 0.15, pointRadius: 2.5 },
-            { label: '80% CC-CV', data: labels.map(() => veh.battery_kwh * 0.8), borderColor: '#D97706', borderDash: [4, 4], pointRadius: 0, borderWidth: 1.3 },
-          ],
-        },
+        data: { labels, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
@@ -1628,7 +2062,7 @@
       }
     });
 
-    window.addEventListener('resize', drawCanvas);
+    window.addEventListener('resize', () => renderActiveMap(false));
     window.addEventListener('load', () => {
       renderMilpEditor();
       loadPresets();

@@ -1,14 +1,46 @@
 /**
- * NeuSolver v0.8.0 — Advanced Pure-JS EVRPTW-NL + Terrain/Hazard + Bandit ALNS +
- * Route-Pool Set-Partitioning + First-Principles Auditor + Branch-and-Bound MILP.
+ * NeuSolver v0.9.0 (NOVA Route) — Neuro-Symbolic EVRPTW-NL + First-Principles Longitudinal
+ * Vehicle Dynamics + Real-World Lat/Lon + Risk-Aware Pareto Guidance + Bandit ALNS +
+ * Route-Pool Set-Partitioning + Independent Auditor + Branch-and-Bound MILP.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_PHYSICS_PARAMS,
+  buildNeuroSymbolicGuidance,
+  computeLongitudinalArcPhysics,
+  computePhysicsEdgeMatrices,
+  finiteMatrixToJson,
+  haversineKm,
+  normalizePhysicsParams,
+  projectLatLonToKm,
+  usableBatteryFraction,
+} from './physics.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const MAX_CACHE_ENTRIES = 25000;
+
+function boundedSet(map, key, val) {
+  if (map.size >= MAX_CACHE_ENTRIES) {
+    const oldest = map.keys().next().value;
+    map.delete(oldest);
+  }
+  map.set(key, val);
+}
+
+function nodeDistKm(a, b) {
+  if (
+    a && b &&
+    Number.isFinite(a.lat) && Number.isFinite(a.lon) &&
+    Number.isFinite(b.lat) && Number.isFinite(b.lon)
+  ) {
+    return haversineKm(a.lat, a.lon, b.lat, b.lon);
+  }
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
 
 export const DEFAULT_CC_CV_CURVE = [
   [0.0, 1.0],
@@ -168,7 +200,7 @@ function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
   return false;
 }
 
-function normalizeNode(raw, defaultKind) {
+function normalizeNode(raw, defaultKind, originGeo = null) {
   if (!raw || typeof raw !== 'object') {
     throw new Error(`Invalid ${defaultKind} node`);
   }
@@ -179,8 +211,26 @@ function normalizeNode(raw, defaultKind) {
   if (!['depot', 'customer', 'station'].includes(kind)) {
     throw new Error(`Unsupported node kind: ${kind}`);
   }
-  const x = Number(raw.x);
-  const y = Number(raw.y);
+  const hasLatLon = raw.lat !== undefined && raw.lat !== null && raw.lon !== undefined && raw.lon !== null;
+  let lat = null;
+  let lon = null;
+  let x = Number(raw.x);
+  let y = Number(raw.y);
+  if (hasLatLon) {
+    lat = Number(raw.lat);
+    lon = Number(raw.lon);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+      throw new Error(`Invalid lat/lon on node ${raw.id}`);
+    }
+    if (originGeo) {
+      const proj = projectLatLonToKm(lat, lon, originGeo.lat, originGeo.lon);
+      x = round(proj.x, 4);
+      y = round(proj.y, 4);
+    } else if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      x = 0;
+      y = 0;
+    }
+  }
   const demand = Number(raw.demand ?? 0);
   const ready_time = Number(raw.ready_time ?? 0);
   const due_time = raw.due_time === undefined || raw.due_time === null ? Infinity : Number(raw.due_time);
@@ -193,6 +243,9 @@ function normalizeNode(raw, defaultKind) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) {
     throw new Error(`Invalid coordinates on node ${raw.id}`);
   }
+  if (!Number.isFinite(elevation_m)) {
+    throw new Error(`Invalid elevation_m on node ${raw.id}`);
+  }
   if (demand < 0 || service_minutes < 0) {
     throw new Error('Demand and service time must be non-negative');
   }
@@ -202,7 +255,7 @@ function normalizeNode(raw, defaultKind) {
   if (kind === 'station' && (charging_power_kw === null || charging_power_kw <= 0)) {
     throw new Error('A charging station needs charging_power_kw > 0');
   }
-  return {
+  const out = {
     id: raw.id,
     x,
     y,
@@ -214,6 +267,11 @@ function normalizeNode(raw, defaultKind) {
     charging_power_kw,
     elevation_m,
   };
+  if (hasLatLon) {
+    out.lat = lat;
+    out.lon = lon;
+  }
+  return out;
 }
 
 function normalizeVehicle(raw) {
@@ -273,28 +331,79 @@ function normalizeVehicle(raw) {
   };
 }
 
-function normalizeHazards(raw = {}) {
+function normalizeHazards(raw = {}, originGeo = null) {
   const zones = Array.isArray(raw?.zones)
-    ? raw.zones.map((z, idx) => ({
-      id: String(z.id ?? `Z${idx + 1}`),
-      x: Number(z.x),
-      y: Number(z.y),
-      radius: Math.max(0.5, Number(z.radius ?? 3.0)),
-      speed_mult: Math.max(0.2, Math.min(1.0, Number(z.speed_mult ?? 0.65))),
-      energy_mult: Math.max(1.0, Math.min(2.5, Number(z.energy_mult ?? 1.28))),
-      label: String(z.label ?? 'Storm / Congestion'),
-    })).filter((z) => Number.isFinite(z.x) && Number.isFinite(z.y))
+    ? raw.zones.map((z, idx) => {
+      const hasLatLon = z.lat !== undefined && z.lat !== null && z.lon !== undefined && z.lon !== null;
+      let x = Number(z.x);
+      let y = Number(z.y);
+      let lat = null;
+      let lon = null;
+      if (hasLatLon) {
+        lat = Number(z.lat);
+        lon = Number(z.lon);
+        if (originGeo && Number.isFinite(lat) && Number.isFinite(lon)) {
+          const proj = projectLatLonToKm(lat, lon, originGeo.lat, originGeo.lon);
+          x = round(proj.x, 4);
+          y = round(proj.y, 4);
+        }
+      }
+      const out = {
+        id: String(z.id ?? `Z${idx + 1}`),
+        x,
+        y,
+        radius: Math.max(0.5, Number(z.radius_km ?? z.radius ?? 3.0)),
+        speed_mult: Math.max(0.2, Math.min(1.0, Number(z.speed_mult ?? 0.65))),
+        energy_mult: Math.max(1.0, Math.min(2.5, Number(z.energy_mult ?? 1.28))),
+        label: String(z.label ?? 'Storm / Congestion'),
+      };
+      if (hasLatLon && Number.isFinite(lat) && Number.isFinite(lon)) {
+        out.lat = lat;
+        out.lon = lon;
+      }
+      return out;
+    }).filter((z) => Number.isFinite(z.x) && Number.isFinite(z.y))
     : [];
 
   const barriers = Array.isArray(raw?.barriers)
-    ? raw.barriers.map((b, idx) => ({
-      id: String(b.id ?? `B${idx + 1}`),
-      x1: Number(b.x1),
-      y1: Number(b.y1),
-      x2: Number(b.x2),
-      y2: Number(b.y2),
-      label: String(b.label ?? 'Road Closure'),
-    })).filter((b) => [b.x1, b.y1, b.x2, b.y2].every(Number.isFinite))
+    ? raw.barriers.map((b, idx) => {
+      const hasLatLon =
+        b.lat1 !== undefined && b.lat1 !== null &&
+        b.lon1 !== undefined && b.lon1 !== null &&
+        b.lat2 !== undefined && b.lat2 !== null &&
+        b.lon2 !== undefined && b.lon2 !== null;
+      let x1 = Number(b.x1);
+      let y1 = Number(b.y1);
+      let x2 = Number(b.x2);
+      let y2 = Number(b.y2);
+      const out = {
+        id: String(b.id ?? `B${idx + 1}`),
+        x1,
+        y1,
+        x2,
+        y2,
+        label: String(b.label ?? 'Road Closure'),
+      };
+      if (hasLatLon) {
+        const lat1 = Number(b.lat1);
+        const lon1 = Number(b.lon1);
+        const lat2 = Number(b.lat2);
+        const lon2 = Number(b.lon2);
+        if (originGeo && [lat1, lon1, lat2, lon2].every(Number.isFinite)) {
+          const p1 = projectLatLonToKm(lat1, lon1, originGeo.lat, originGeo.lon);
+          const p2 = projectLatLonToKm(lat2, lon2, originGeo.lat, originGeo.lon);
+          out.x1 = round(p1.x, 4);
+          out.y1 = round(p1.y, 4);
+          out.x2 = round(p2.x, 4);
+          out.y2 = round(p2.y, 4);
+          out.lat1 = lat1;
+          out.lon1 = lon1;
+          out.lat2 = lat2;
+          out.lon2 = lon2;
+        }
+      }
+      return out;
+    }).filter((b) => [b.x1, b.y1, b.x2, b.y2].every(Number.isFinite))
     : [];
 
   const disabled_stations = Array.isArray(raw?.disabled_stations)
@@ -311,16 +420,31 @@ export function problemFromDict(data) {
   if (!data.depot || !Array.isArray(data.customers) || !Array.isArray(data.vehicles)) {
     throw new Error('problem requires depot, customers, and vehicles');
   }
-  const depot = normalizeNode(data.depot, 'depot');
-  const customers = data.customers.map((c) => normalizeNode(c, 'customer'));
-  const stations = (data.stations ?? []).map((s) => normalizeNode(s, 'station'));
+  const depotHasGeo =
+    data.depot.lat !== undefined && data.depot.lat !== null &&
+    data.depot.lon !== undefined && data.depot.lon !== null;
+  const coord_mode = data.coord_mode === 'latlon' || depotHasGeo ? 'latlon' : 'planar';
+  let originGeo = null;
+  if (coord_mode === 'latlon') {
+    const lat0 = Number(data.depot.lat);
+    const lon0 = Number(data.depot.lon);
+    if (!Number.isFinite(lat0) || lat0 < -90 || lat0 > 90 || !Number.isFinite(lon0) || lon0 < -180 || lon0 > 180) {
+      throw new Error('latlon coord_mode requires valid depot lat/lon');
+    }
+    originGeo = { lat: lat0, lon: lon0 };
+  }
+
+  const depot = normalizeNode(data.depot, 'depot', originGeo);
+  const customers = data.customers.map((c) => normalizeNode(c, 'customer', originGeo));
+  const stations = (data.stations ?? []).map((s) => normalizeNode(s, 'station', originGeo));
   const vehicles = data.vehicles.map((v) => normalizeVehicle(v));
   const road_factor = Number(data.road_factor ?? 1.15);
-  const hazards = normalizeHazards(data.hazards ?? {});
+  const hazards = normalizeHazards(data.hazards ?? {}, originGeo);
+  const physics_params = data.physics_params ? normalizePhysicsParams(data.physics_params) : null;
 
   if (depot.kind !== 'depot') throw new Error("depot must have kind='depot'");
   if (!vehicles.length) throw new Error('At least one vehicle is required');
-  if (road_factor < 1) throw new Error('road_factor must be >= 1.0');
+  if (!Number.isFinite(road_factor) || road_factor < 1) throw new Error('road_factor must be >= 1.0');
   if (customers.some((n) => n.kind !== 'customer')) throw new Error("All customers must have kind='customer'");
   if (stations.some((n) => n.kind !== 'station')) throw new Error("All stations must have kind='station'");
 
@@ -332,15 +456,42 @@ export function problemFromDict(data) {
     if (c.demand <= 0) throw new Error(`Customer ${c.id} must have positive demand`);
   }
 
-  return { depot, customers, stations, vehicles, road_factor, hazards };
+  const out = { depot, customers, stations, vehicles, road_factor, hazards, coord_mode };
+  if (physics_params) out.physics_params = physics_params;
+  return out;
 }
 
-export function computeArcPhysics(a, b, remainingLoad, vehicle, roadFactor, hazards = null, useTerrain = true) {
-  const km = Math.hypot(a.x - b.x, a.y - b.y) * roadFactor;
-  if (km <= 0) {
-    return { km: 0, blocked: false, speedMult: 1, energyMult: 1, kwh: 0, regenKwh: 0, travelMin: 0, grade: 0 };
+export function resolvePhysicsParams(problem, overrides = {}) {
+  const wantsLongitudinal =
+    overrides.use_longitudinal_physics === true ||
+    (overrides.use_longitudinal_physics === undefined && (
+      problem?.physics_params != null ||
+      overrides.physics_params != null ||
+      overrides.ambient_temp_c !== undefined ||
+      overrides.wind_headwind_kmh !== undefined
+    ));
+  if (!wantsLongitudinal) return null;
+  const merged = {
+    ...DEFAULT_PHYSICS_PARAMS,
+    ...(problem?.physics_params ?? {}),
+    ...(overrides.physics_params ?? {}),
+  };
+  if (overrides.ambient_temp_c !== undefined && overrides.ambient_temp_c !== null) {
+    merged.ambient_temp_c = Number(overrides.ambient_temp_c);
   }
+  if (overrides.wind_headwind_kmh !== undefined && overrides.wind_headwind_kmh !== null) {
+    merged.wind_headwind_kmh = Number(overrides.wind_headwind_kmh);
+  }
+  return normalizePhysicsParams(merged);
+}
 
+export function getEffectiveBatteryKwh(vehicle, physicsParams) {
+  if (!physicsParams) return vehicle.battery_kwh;
+  const frac = usableBatteryFraction(physicsParams.ambient_temp_c, physicsParams);
+  return Math.max(vehicle.reserve_kwh + 1.0, vehicle.battery_kwh * frac);
+}
+
+export function computeArcHazard(a, b, hazards = null) {
   const hz = hazards ?? { zones: [], barriers: [] };
   let blocked = false;
   for (const br of hz.barriers ?? []) {
@@ -349,14 +500,64 @@ export function computeArcPhysics(a, b, remainingLoad, vehicle, roadFactor, haza
       break;
     }
   }
-
   let speedMult = 1.0;
   let energyMult = 1.0;
+  let stormSeverity = 0.0;
   for (const z of hz.zones ?? []) {
     if (distPointToSeg(z.x, z.y, a.x, a.y, b.x, b.y) <= z.radius) {
       speedMult = Math.min(speedMult, z.speed_mult);
       energyMult = Math.max(energyMult, z.energy_mult);
+      stormSeverity = Math.max(stormSeverity, Math.max(0, Math.min(1, 1.0 - z.speed_mult)));
     }
+  }
+  return { blocked, speedMult, energyMult, stormSeverity };
+}
+
+export function computeArcPhysics(
+  a,
+  b,
+  remainingLoad,
+  vehicle,
+  roadFactor,
+  hazards = null,
+  useTerrain = true,
+  physicsParams = null,
+  soc = 0.8,
+) {
+  const km = nodeDistKm(a, b) * roadFactor;
+  if (km <= 0) {
+    return { km: 0, blocked: false, speedMult: 1, energyMult: 1, stormSeverity: 0, kwh: 0, regenKwh: 0, hvacKwh: 0, travelMin: 0, grade: 0, effectiveSpeedKmph: vehicle.speed_kmph };
+  }
+
+  const { blocked, speedMult, energyMult, stormSeverity } = computeArcHazard(a, b, hazards);
+
+  if (physicsParams) {
+    const deliveredFrac = Math.max(0, Math.min(1, 1.0 - Math.max(0, remainingLoad) / Math.max(vehicle.capacity, 1e-6)));
+    const arc = computeLongitudinalArcPhysics({
+      distKm: km,
+      baseSpeedKmph: vehicle.speed_kmph,
+      elevFromM: useTerrain ? (a.elevation_m ?? 0) : 0,
+      elevToM: useTerrain ? (b.elevation_m ?? 0) : 0,
+      curvatureKmInv: 0.0,
+      stormSeverity,
+      blocked,
+      params: physicsParams,
+      payloadDeliveredFrac: deliveredFrac,
+      soc,
+    });
+    return {
+      km,
+      blocked: arc.blocked,
+      speedMult,
+      energyMult,
+      stormSeverity,
+      kwh: arc.energy_kwh,
+      regenKwh: arc.regen_kwh,
+      hvacKwh: arc.hvac_kwh,
+      travelMin: arc.time_min,
+      grade: arc.slope_pct,
+      effectiveSpeedKmph: arc.effective_speed_kmph,
+    };
   }
 
   const base = km * vehicle.consumption_kwh_per_km;
@@ -382,25 +583,26 @@ export function computeArcPhysics(a, b, remainingLoad, vehicle, roadFactor, haza
   const kwh = Math.max(0.05 * base, base * loadMult * energyMult + gradeKwh);
   const effectiveSpeed = Math.max(1.0, vehicle.speed_kmph * speedMult);
   const travelMin = (km / effectiveSpeed) * 60.0;
-  return { km, blocked, speedMult, energyMult, kwh, regenKwh, travelMin, grade };
+  return { km, blocked, speedMult, energyMult, stormSeverity, kwh, regenKwh, hvacKwh: 0, travelMin, grade, effectiveSpeedKmph: effectiveSpeed };
 }
 
 /**
  * 10-feature Physics-GNN edge probability scorer (mirrors v3 edge feature design).
  * Returns normalized probabilities [0, 1] per arc for heatmap visualization and repair guidance.
  */
-export function buildEdgeFeaturesAndScores(problem, neuralWeight = 0.45) {
+export function buildEdgeFeaturesAndScores(problem, neuralWeight = 0.45, physicsParams = null) {
   const nodes = [problem.depot, ...problem.customers];
   const n = nodes.length;
   const v0 = problem.vehicles[0];
   const disabledSet = new Set(problem.hazards?.disabled_stations ?? []);
   const activeStations = problem.stations.filter((s) => !disabledSet.has(s.id));
+  const effBatt = getEffectiveBatteryKwh(v0, physicsParams);
 
   let maxDist = 1e-6;
   const rawDist = new Float64Array(n * n);
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
-      const d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y) * problem.road_factor;
+      const d = nodeDistKm(nodes[i], nodes[j]) * problem.road_factor;
       rawDist[i * n + j] = d;
       if (d > maxDist) maxDist = d;
     }
@@ -414,17 +616,17 @@ export function buildEdgeFeaturesAndScores(problem, neuralWeight = 0.45) {
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
       const b = nodes[j];
-      const phys = computeArcPhysics(a, b, v0.capacity * 0.5, v0, problem.road_factor, problem.hazards, true);
+      const phys = computeArcPhysics(a, b, v0.capacity * 0.5, v0, problem.road_factor, problem.hazards, true, physicsParams, 0.8);
       const distNorm = phys.km / maxDist;
       const earliestDep = a.ready_time + a.service_minutes;
       const twSlack = b.kind === 'depot'
         ? 1.0
         : Math.max(-1.0, Math.min(1.0, (b.due_time - (earliestDep + phys.travelMin)) / 240.0));
       const twInfeasible = b.kind !== 'depot' && earliestDep + phys.travelMin > b.due_time + 1e-6;
-      const energyRatio = phys.kwh / Math.max(v0.battery_kwh - v0.reserve_kwh, 1e-6);
+      const energyRatio = phys.kwh / Math.max(effBatt - v0.reserve_kwh, 1e-6);
       const demandRatio = b.demand / Math.max(v0.capacity, 1e-6);
       const chargerProx = activeStations.length
-        ? Math.min(...activeStations.map((s) => Math.hypot(b.x - s.x, b.y - s.y))) / maxDist
+        ? Math.min(...activeStations.map((s) => nodeDistKm(b, s))) / maxDist
         : 1.0;
       const bearingSim = (a.x * b.x + a.y * b.y) / (Math.max(Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y), 1e-6));
       const depotAff = (a.kind === 'depot' || b.kind === 'depot') ? 1.0 : 0.0;
@@ -435,7 +637,6 @@ export function buildEdgeFeaturesAndScores(problem, neuralWeight = 0.45) {
         continue;
       }
 
-      // 10-feature physics-prior logit + calibrated neural-feature blend
       const physicsLogit = -3.1 * distNorm - 0.8 * energyRatio + 0.55 * twSlack - 0.45 * (phys.energyMult - 1.0);
       const neuralLogit = -2.4 * distNorm + 0.85 * twSlack + 0.42 * bearingSim - 0.65 * Math.max(0, phys.grade * 40) - 0.35 * chargerProx - 0.25 * demandRatio + 0.15 * depotAff - 0.9 * (phys.energyMult - 1.0);
       const blended = (1 - neuralWeight) * physicsLogit + neuralWeight * neuralLogit;
@@ -457,7 +658,6 @@ export function buildEdgeFeaturesAndScores(problem, neuralWeight = 0.45) {
     }
   }
 
-  // Deduplicate undirected pairs keeping higher probability for crisp rendering
   const seen = new Map();
   for (const e of edges) {
     const k = e.from < e.to ? `${e.from}|${e.to}` : `${e.to}|${e.from}`;
@@ -469,10 +669,114 @@ export function buildEdgeFeaturesAndScores(problem, neuralWeight = 0.45) {
   };
 }
 
+/**
+ * Shared v0.9.0 Risk-Aware Neuro-Symbolic Guidance builder used by both
+ * `POST /v1/neuro_guidance` and `solveEvrp`.
+ */
+export function computeProblemGuidance(problem, config = {}) {
+  const nodes = [problem.depot, ...problem.customers, ...problem.stations];
+  const n = nodes.length;
+  const v0 = problem.vehicles[0];
+  const disabledSet = new Set(problem.hazards?.disabled_stations ?? []);
+  const physicsParams = resolvePhysicsParams(problem, {
+    use_longitudinal_physics: true,
+    physics_params: config.physics_params,
+    ambient_temp_c: config.ambient_temp_c,
+    wind_headwind_kmh: config.wind_headwind_kmh,
+  });
+
+  const distKm = Array.from({ length: n }, () => new Array(n).fill(0.0));
+  const elevM = nodes.map((nd) => nd.elevation_m ?? 0.0);
+  const stormZones = [];
+  const blockedEdges = [];
+  const offlineStations = [];
+
+  for (let i = 0; i < n; i++) {
+    if (nodes[i].kind === 'station' && disabledSet.has(nodes[i].id)) {
+      offlineStations.push(i);
+    }
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      distKm[i][j] = nodeDistKm(nodes[i], nodes[j]) * problem.road_factor;
+      const hz = computeArcHazard(nodes[i], nodes[j], problem.hazards);
+      if (hz.blocked) blockedEdges.push([i, j]);
+      if (hz.stormSeverity > 0) stormZones.push([i, j, hz.stormSeverity]);
+    }
+  }
+
+  const physicsMatrices = computePhysicsEdgeMatrices({
+    distKm,
+    baseSpeedKmph: v0.speed_kmph,
+    elevM,
+    ambientTempC: physicsParams.ambient_temp_c,
+    windHeadwindKmh: physicsParams.wind_headwind_kmh,
+    stormZones,
+    blockedEdges,
+    offlineStations,
+    params: physicsParams,
+    payloadDeliveredFrac: 0.5,
+    soc: 0.8,
+  });
+
+  const { scoreMap } = buildEdgeFeaturesAndScores(problem, Number(config.neural_weight ?? 0.45), physicsParams);
+  const baseProbMatrix = Array.from({ length: n }, () => new Array(n).fill(0.0));
+  let maxDist = 1e-6;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (distKm[i][j] > maxDist) maxDist = distKm[i][j];
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === j || physicsMatrices.blocked_mask[i][j]) continue;
+      const mapped = scoreMap.get(`${nodes[i].id}->${nodes[j].id}`);
+      if (mapped !== undefined) {
+        baseProbMatrix[i][j] = mapped;
+      } else {
+        // Fallback probability for station arcs
+        const dNorm = distKm[i][j] / maxDist;
+        baseProbMatrix[i][j] = 1 / (1 + Math.exp(2.6 * dNorm - 0.6));
+      }
+    }
+  }
+
+  const guidance = buildNeuroSymbolicGuidance({
+    nodes,
+    distKm,
+    baseProbMatrix,
+    stormSeverityMatrix: physicsMatrices.storm_severity,
+    blockedMask: physicsMatrices.blocked_mask,
+    physicsMatrices,
+    riskAversion: Number(config.risk_aversion ?? 0.6),
+    nEnsemble: Math.max(4, Math.min(32, Number(config.n_ensemble ?? 12))),
+    dropout: Math.max(0, Math.min(0.5, Number(config.dropout ?? 0.15))),
+    maxLabels: Math.max(2, Math.min(12, Number(config.max_labels ?? 6))),
+    nScenarios: Math.max(8, Math.min(96, Number(config.n_scenarios ?? 48))),
+    nKeepScenarios: Math.max(2, Math.min(8, Number(config.n_keep_scenarios ?? 4))),
+    seed: Number(config.seed ?? 17),
+  });
+
+  return {
+    node_ids: nodes.map((nd) => nd.id),
+    ambient_temp_c: physicsParams.ambient_temp_c,
+    wind_headwind_kmh: physicsParams.wind_headwind_kmh,
+    risk_aversion: Number(config.risk_aversion ?? 0.6),
+    ...guidance,
+    physics_summary: {
+      usable_battery_frac: guidance.usable_battery_frac,
+      effective_battery_kwh: round(getEffectiveBatteryKwh(v0, physicsParams), 2),
+      time_min: finiteMatrixToJson(physicsMatrices.time_min, 2),
+      energy_kwh: finiteMatrixToJson(physicsMatrices.energy_kwh, 3),
+    },
+  };
+}
+
 export class RouteEvaluator {
-  constructor(problem, { useTerrain = true } = {}) {
+  constructor(problem, { useTerrain = true, physicsParams = null } = {}) {
     this.problem = problem;
     this.useTerrain = useTerrain;
+    this.physicsParams = physicsParams;
+    this.usableBatteryFrac = physicsParams ? usableBatteryFraction(physicsParams.ambient_temp_c, physicsParams) : 1.0;
     this.disabledStations = new Set(problem.hazards?.disabled_stations ?? []);
     this.activeStations = problem.stations.filter((s) => !this.disabledStations.has(s.id));
     this.customerById = new Map(problem.customers.map((c) => [c.id, c]));
@@ -481,30 +785,41 @@ export class RouteEvaluator {
       ...problem.customers.map((c) => [c.id, c]),
       ...problem.stations.map((s) => [s.id, s]),
     ]);
-    // Exact cache keyed by topology; when load-dependent energy is on, also stores
-    // an admissible zero-load reachability bound to prune unreachable arcs fast.
     this._pathCache = new Map();
     this._baseBoundCache = new Map();
   }
 
-  arc(a, b, remainingLoad, vehicle) {
-    return computeArcPhysics(a, b, remainingLoad, vehicle, this.problem.road_factor, this.problem.hazards, this.useTerrain);
+  effectiveBatteryKwh(vehicle) {
+    return getEffectiveBatteryKwh(vehicle, this.physicsParams);
+  }
+
+  arc(a, b, remainingLoad, vehicle, soc = 0.8) {
+    return computeArcPhysics(
+      a,
+      b,
+      remainingLoad,
+      vehicle,
+      this.problem.road_factor,
+      this.problem.hazards,
+      this.useTerrain,
+      this.physicsParams,
+      soc,
+    );
   }
 
   _hasZeroLoadPath(start, target, vehicle) {
     const key = `${vehicle.id}|${start.id}|${target.id}`;
     if (this._baseBoundCache.has(key)) return this._baseBoundCache.get(key);
-    const usable = vehicle.battery_kwh - vehicle.reserve_kwh;
-    const direct = this.arc(start, target, 0, vehicle);
+    const usable = this.effectiveBatteryKwh(vehicle) - vehicle.reserve_kwh;
+    const direct = this.arc(start, target, 0, vehicle, 0.0);
     if (!direct.blocked && direct.kwh <= usable + 1e-9) {
-      this._baseBoundCache.set(key, true);
+      boundedSet(this._baseBoundCache, key, true);
       return true;
     }
     if (!this.activeStations.length) {
-      this._baseBoundCache.set(key, false);
+      boundedSet(this._baseBoundCache, key, false);
       return false;
     }
-    // BFS over active stations with zero-load lower bound energy
     const seen = new Set([start.id]);
     const q = [start];
     const nodes = [...this.activeStations, target];
@@ -512,60 +827,63 @@ export class RouteEvaluator {
       const cur = q.shift();
       for (const nxt of nodes) {
         if (seen.has(nxt.id)) continue;
-        const p = this.arc(cur, nxt, 0, vehicle);
+        const p = this.arc(cur, nxt, 0, vehicle, 0.0);
         if (p.blocked || p.kwh > usable + 1e-9) continue;
         if (nxt.id === target.id) {
-          this._baseBoundCache.set(key, true);
+          boundedSet(this._baseBoundCache, key, true);
           return true;
         }
         seen.add(nxt.id);
         q.push(nxt);
       }
     }
-    this._baseBoundCache.set(key, false);
+    boundedSet(this._baseBoundCache, key, false);
     return false;
   }
 
-  chargingPath(start, target, availableKwh, vehicle, nextTarget = null, remainingLoad = 0) {
+  chargingPath(start, target, availableKwh, vehicle, nextTarget = null, remainingLoad = 0, soc = 0.8) {
     if (availableKwh + 1e-9 < 0) return null;
     if (!this._hasZeroLoadPath(start, target, vehicle)) return null;
 
-    const useExactCache = vehicle.energy_load_factor === 0.0 && !this.useTerrain;
+    const useExactCache = vehicle.energy_load_factor === 0.0 && !this.useTerrain && !this.physicsParams;
     const key = `${vehicle.id}|${start.id}|${target.id}|${Math.round(availableKwh * 1e3)}|${nextTarget ? nextTarget.id : ''}`;
     if (useExactCache && this._pathCache.has(key)) return this._pathCache.get(key);
 
-    const usable = vehicle.battery_kwh - vehicle.reserve_kwh;
-    const direct = this.arc(start, target, remainingLoad, vehicle);
+    const effBatt = this.effectiveBatteryKwh(vehicle);
+    const usable = effBatt - vehicle.reserve_kwh;
+    const direct = this.arc(start, target, remainingLoad, vehicle, soc);
     const directFeasible = !direct.blocked && direct.kwh <= availableKwh + 1e-9;
     let directHasEscape = true;
     if (directFeasible && nextTarget && target.kind !== 'depot') {
+      const nextAvail = availableKwh - direct.kwh;
+      const nextSoc = Math.max(0, Math.min(1, (nextAvail + vehicle.reserve_kwh) / effBatt));
       directHasEscape = this.chargingPath(
         target,
         nextTarget,
-        availableKwh - direct.kwh,
+        nextAvail,
         vehicle,
         null,
         Math.max(0, remainingLoad - target.demand),
+        nextSoc,
       ) !== null;
     }
     if (directFeasible && directHasEscape) {
       const res = [target];
-      if (useExactCache) this._pathCache.set(key, res);
+      if (useExactCache) boundedSet(this._pathCache, key, res);
       return res;
     }
     if (!this.activeStations.length) {
-      if (useExactCache) this._pathCache.set(key, null);
+      if (useExactCache) boundedSet(this._pathCache, key, null);
       return null;
     }
 
-    // Dijkstra over active charging stations obeying blocked corridors and terrain energy
     const best = new Map();
     const prev = new Map();
     const visited = new Set();
     const queue = [];
 
     for (const st of this.activeStations) {
-      const leg = this.arc(start, st, remainingLoad, vehicle);
+      const leg = this.arc(start, st, remainingLoad, vehicle, soc);
       if (!leg.blocked && leg.kwh <= availableKwh + 1e-9) {
         best.set(st.id, leg.km);
         prev.set(st.id, null);
@@ -590,12 +908,13 @@ export class RouteEvaluator {
           cur = prev.get(cur);
         }
         pathOut.reverse();
-        if (useExactCache) this._pathCache.set(key, pathOut);
+        if (useExactCache) boundedSet(this._pathCache, key, pathOut);
         return pathOut;
       }
       for (const nextNode of candidates) {
         if (nextNode.id === node.id || visited.has(nextNode.id)) continue;
-        const leg = this.arc(node, nextNode, remainingLoad, vehicle);
+        // Departing a station after full charge to effectiveBatteryKwh -> soc = 1.0
+        const leg = this.arc(node, nextNode, remainingLoad, vehicle, 1.0);
         if (leg.blocked || leg.kwh > usable + 1e-9) continue;
         const cand = distSoFar + leg.km;
         if (cand + 1e-9 < (best.get(nextNode.id) ?? Infinity)) {
@@ -605,7 +924,7 @@ export class RouteEvaluator {
         }
       }
     }
-    if (useExactCache) this._pathCache.set(key, null);
+    if (useExactCache) boundedSet(this._pathCache, key, null);
     return null;
   }
 
@@ -641,8 +960,9 @@ export class RouteEvaluator {
       return { feasible: false, reason: 'vehicle capacity exceeded' };
     }
 
+    const effBatt = this.effectiveBatteryKwh(vehicle);
     let current = this.problem.depot;
-    let battery = vehicle.initial_charge_kwh;
+    let battery = Math.min(vehicle.initial_charge_kwh, effBatt);
     let timeMin = 0;
     let distanceKm = 0;
     let driveMin = 0;
@@ -651,6 +971,7 @@ export class RouteEvaluator {
     let serviceMin = 0;
     let energyUsed = 0;
     let regenRecovered = 0;
+    let hvacUsed = 0;
     let delivered = 0;
     let remainingLoad = load;
 
@@ -671,12 +992,14 @@ export class RouteEvaluator {
     for (let tIdx = 0; tIdx < targets.length; tIdx++) {
       const target = targets[tIdx];
       const nextTarget = tIdx + 1 < targets.length ? targets[tIdx + 1] : null;
-      const pathNodes = this.chargingPath(current, target, battery - vehicle.reserve_kwh, vehicle, nextTarget, remainingLoad);
+      const curSoc = Math.max(0, Math.min(1, battery / effBatt));
+      const pathNodes = this.chargingPath(current, target, battery - vehicle.reserve_kwh, vehicle, nextTarget, remainingLoad, curSoc);
       if (!pathNodes) {
         return { feasible: false, reason: `battery/charger/barrier path unavailable: ${current.id}->${target.id}` };
       }
       for (const wp of pathNodes) {
-        const leg = this.arc(current, wp, remainingLoad, vehicle);
+        const legSoc = Math.max(0, Math.min(1, battery / effBatt));
+        const leg = this.arc(current, wp, remainingLoad, vehicle, legSoc);
         if (leg.blocked) {
           return { feasible: false, reason: `blocked arc violated: ${current.id}->${wp.id}` };
         }
@@ -689,6 +1012,7 @@ export class RouteEvaluator {
         driveMin += leg.travelMin;
         energyUsed += leg.kwh;
         regenRecovered += leg.regenKwh;
+        hvacUsed += leg.hvacKwh ?? 0;
         battery = arrivalBattery;
 
         if (wp.kind === 'station') {
@@ -696,7 +1020,7 @@ export class RouteEvaluator {
             return { feasible: false, reason: `station outage violated at ${wp.id}` };
           }
           const arrivalTime = timeMin;
-          const dur = ccCvChargingMinutes(battery, vehicle.battery_kwh, vehicle.battery_kwh, wp.charging_power_kw, vehicle.charging_curve);
+          const dur = ccCvChargingMinutes(battery, effBatt, effBatt, wp.charging_power_kw, vehicle.charging_curve);
           timeMin += dur;
           chargeMin += dur;
           events.push({
@@ -705,12 +1029,12 @@ export class RouteEvaluator {
             arrival_min: arrivalTime,
             departure_min: timeMin,
             battery_arrival_kwh: arrivalBattery,
-            battery_departure_kwh: vehicle.battery_kwh,
+            battery_departure_kwh: effBatt,
             load_after: delivered,
             elevation_m: wp.elevation_m ?? 0,
             hazard_mult: leg.energyMult,
           });
-          battery = vehicle.battery_kwh;
+          battery = effBatt;
         } else if (wp.kind === 'customer') {
           const arrivalTime = timeMin;
           if (timeMin > wp.due_time + 1e-8) {
@@ -770,6 +1094,7 @@ export class RouteEvaluator {
         finish_minutes: timeMin,
         energy_used_kwh: energyUsed,
         regen_recovered_kwh: regenRecovered,
+        hvac_energy_kwh: hvacUsed,
         load,
         events,
       },
@@ -777,7 +1102,9 @@ export class RouteEvaluator {
   }
 }
 
-export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true } = {}) {
+export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true, physicsParams = null } = {}) {
+  const effPhysics = physicsParams ?? (problem?.physics_params ?? null);
+  const usableFrac = effPhysics ? usableBatteryFraction(effPhysics.ambient_temp_c, effPhysics) : 1.0;
   const nodeMap = new Map([
     [problem.depot.id, problem.depot],
     ...problem.customers.map((c) => [c.id, c]),
@@ -790,6 +1117,7 @@ export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true }
   let totalDist = 0;
   let totalEnergy = 0;
   let totalRegen = 0;
+  let totalHvac = 0;
   let chargingStops = 0;
 
   for (const [vid, r] of Object.entries(result.routes ?? {})) {
@@ -800,6 +1128,12 @@ export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true }
     }
     if (!r.customer_order || !r.customer_order.length) continue;
 
+    if (!Number.isFinite(r.distance_km) || !Number.isFinite(r.energy_used_kwh)) {
+      violations.push(`[${vid}] non-finite reported route distance or energy`);
+      continue;
+    }
+
+    const effBatt = getEffectiveBatteryKwh(vehicle, effPhysics);
     if (new Set(r.customer_order).size !== r.customer_order.length) {
       violations.push(`[${vid}] duplicate customer inside customer_order`);
     }
@@ -814,11 +1148,23 @@ export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true }
 
     let prevEv = r.events[0];
     let prevNode = nodeMap.get(prevEv.node_id);
+    if (
+      !Number.isFinite(prevEv.departure_min) ||
+      !Number.isFinite(prevEv.battery_departure_kwh)
+    ) {
+      violations.push(`[${vid}] non-finite initial event values`);
+      continue;
+    }
+    if (prevEv.battery_departure_kwh > effBatt + tol) {
+      violations.push(`[${vid}] initial battery exceeds cold-derated capacity at ${prevEv.node_id}`);
+    }
+
     let delivered = 0;
     let remaining = totalLoad;
     let calcDist = 0;
     let calcEnergy = 0;
     let calcRegen = 0;
+    let calcHvac = 0;
     const visited = [];
 
     for (let i = 1; i < r.events.length; i++) {
@@ -830,10 +1176,33 @@ export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true }
         prevNode = node;
         continue;
       }
-      const leg = computeArcPhysics(prevNode, node, remaining, vehicle, problem.road_factor, problem.hazards, useTerrain);
+      if (
+        !Number.isFinite(ev.arrival_min) ||
+        !Number.isFinite(ev.departure_min) ||
+        !Number.isFinite(ev.battery_arrival_kwh) ||
+        !Number.isFinite(ev.battery_departure_kwh)
+      ) {
+        violations.push(`[${vid}] non-finite event telemetry at ${ev.node_id}`);
+        prevEv = ev;
+        prevNode = node;
+        continue;
+      }
+      const legSoc = Math.max(0, Math.min(1, prevEv.battery_departure_kwh / effBatt));
+      const leg = computeArcPhysics(
+        prevNode,
+        node,
+        remaining,
+        vehicle,
+        problem.road_factor,
+        problem.hazards,
+        useTerrain,
+        effPhysics,
+        legSoc,
+      );
       calcDist += leg.km;
       calcEnergy += leg.kwh;
       calcRegen += leg.regenKwh;
+      calcHvac += leg.hvacKwh ?? 0;
 
       if (leg.blocked) {
         violations.push(`[${vid}] blocked corridor traversed ${prevEv.node_id}->${ev.node_id}`);
@@ -847,8 +1216,8 @@ export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true }
       if (ev.battery_arrival_kwh < vehicle.reserve_kwh - tol) {
         violations.push(`[${vid}] SoC below reserve at ${ev.node_id}`);
       }
-      if (ev.battery_departure_kwh > vehicle.battery_kwh + tol) {
-        violations.push(`[${vid}] battery overcharged at ${ev.node_id}`);
+      if (ev.battery_departure_kwh > effBatt + tol) {
+        violations.push(`[${vid}] battery overcharged at ${ev.node_id} (effective cap ${effBatt.toFixed(2)} kWh)`);
       }
       if (ev.kind === 'customer') {
         visited.push(ev.node_id);
@@ -865,7 +1234,7 @@ export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true }
         const expectedChg = ccCvChargingMinutes(
           ev.battery_arrival_kwh,
           ev.battery_departure_kwh,
-          vehicle.battery_kwh,
+          effBatt,
           node.charging_power_kw,
           vehicle.charging_curve,
         );
@@ -892,6 +1261,7 @@ export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true }
     totalDist += calcDist;
     totalEnergy += calcEnergy;
     totalRegen += calcRegen;
+    totalHvac += calcHvac;
   }
 
   if (new Set(seen).size !== seen.length) {
@@ -910,6 +1280,9 @@ export function auditSolution(problem, result, { tol = 1e-4, useTerrain = true }
     recomputed_distance_km: round(totalDist, 3),
     recomputed_energy_kwh: round(totalEnergy, 3),
     regen_recovered_kwh: round(totalRegen, 3),
+    hvac_energy_kwh: round(totalHvac, 3),
+    usable_battery_frac: round(usableFrac, 4),
+    longitudinal_physics: effPhysics !== null,
     charging_stops: chargingStops,
     vehicles_checked: Object.keys(result.routes ?? {}).length,
     customers_served: seen.length,
@@ -1057,7 +1430,7 @@ function destroyCustomers(bestRoutes, count, op, evaluator, rng) {
     const ranked = active
       .filter((x) => x.cid !== seed.cid)
       .map((x) => {
-        const d = Math.hypot(x.node.x - seed.node.x, x.node.y - seed.node.y);
+        const d = nodeDistKm(x.node, seed.node);
         const twDiff = Math.abs(x.node.ready_time - seed.node.ready_time) * 0.05;
         return { cid: x.cid, score: d + twDiff + rng.random() * 1.5 };
       })
@@ -1075,7 +1448,7 @@ function destroyCustomers(bestRoutes, count, op, evaluator, rng) {
       const prev = i === 0 ? evaluator.problem.depot : evaluator.customerById.get(ord[i - 1]);
       const cur = evaluator.customerById.get(ord[i]);
       const nxt = i === ord.length - 1 ? evaluator.problem.depot : evaluator.customerById.get(ord[i + 1]);
-      const detour = Math.hypot(prev.x - cur.x, prev.y - cur.y) + Math.hypot(cur.x - nxt.x, cur.y - nxt.y) - Math.hypot(prev.x - nxt.x, prev.y - nxt.y);
+      const detour = nodeDistKm(prev, cur) + nodeDistKm(cur, nxt) - nodeDistKm(prev, nxt);
       scored.push({ cid: cur.id, detour: detour + rng.random() * 0.5 });
     }
   }
@@ -1107,7 +1480,7 @@ function repairCustomers(evaluator, routesMap, unassigned, problem, rng, op, neu
         }
         if (op === 'dynamic_charger' && disabledActive.length) {
           const node = evaluator.customerById.get(cid);
-          const minChg = Math.min(...disabledActive.map((s) => Math.hypot(s.x - node.x, s.y - node.y)));
+          const minChg = Math.min(...disabledActive.map((s) => nodeDistKm(s, node)));
           delta += minChg * 0.04;
         }
         cands.push({ vid: vehicle.id, metrics: ev.metrics, delta });
@@ -1323,6 +1696,7 @@ function formatResult(result) {
       finish_minutes: round(r.finish_minutes, 3),
       energy_used_kwh: round(r.energy_used_kwh, 3),
       regen_recovered_kwh: round(r.regen_recovered_kwh ?? 0, 3),
+      hvac_energy_kwh: round(r.hvac_energy_kwh ?? 0, 3),
       load: round(r.load, 3),
       events: r.events.map((ev) => ({
         node_id: ev.node_id,
@@ -1347,7 +1721,7 @@ function formatResult(result) {
     runtime_seconds: round(result.runtime_seconds, 4),
     metadata: result.metadata,
     platform: 'NeuSolver',
-    engine: 'NOVA Route v0.8.0 / Neuro-Symbolic ALNS + Terrain + Route-Pool SP',
+    engine: 'NOVA Route v0.9.0 / Longitudinal Physics + Risk-Aware Neuro-Symbolic ALNS',
     optimality_proven: false,
   };
 }
@@ -1360,13 +1734,49 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
   const useBanditPriors = config.use_bandit_priors !== false;
   const useSetPartitioning = config.use_set_partitioning !== false;
   const useTerrain = config.use_terrain !== false;
+  const useParetoGuidance = config.use_pareto_guidance === true;
+  const riskAversion = Math.max(0, Math.min(1, Number(config.risk_aversion ?? 0.6)));
   const acceptance = config.acceptance === 'sa' ? 'sa' : 'rrt';
   const banditMode = ['ucb1', 'thompson', 'roulette'].includes(config.bandit_mode) ? config.bandit_mode : 'ucb1';
   const maxRuntimeMs = config.max_runtime_ms ? Number(config.max_runtime_ms) : null;
+  const physicsParams = resolvePhysicsParams(problem, config);
 
   const rng = createRng(seed);
-  const evaluator = new RouteEvaluator(problem, { useTerrain });
-  const { edges: gnnEdges, scoreMap } = buildEdgeFeaturesAndScores(problem, neuralWeight);
+  const evaluator = new RouteEvaluator(problem, { useTerrain, physicsParams });
+  const { edges: gnnEdges, scoreMap } = buildEdgeFeaturesAndScores(problem, neuralWeight, physicsParams);
+
+  let riskSummary = null;
+  let effectiveScoreMap = scoreMap;
+  if (useParetoGuidance) {
+    const guidance = computeProblemGuidance(problem, {
+      physics_params: physicsParams ?? undefined,
+      ambient_temp_c: config.ambient_temp_c,
+      wind_headwind_kmh: config.wind_headwind_kmh,
+      risk_aversion: riskAversion,
+      neural_weight: neuralWeight,
+      seed,
+    });
+    riskSummary = {
+      cvar_90: guidance.cvar_90,
+      mean_epistemic_std: guidance.mean_epistemic_std,
+      max_epistemic_std: guidance.max_epistemic_std,
+      scenario_weights: guidance.scenario_weights,
+      expected_storm_severity: guidance.expected_storm_severity,
+      tracked_storm_corridors: guidance.tracked_storm_corridors,
+      usable_battery_frac: guidance.usable_battery_frac,
+    };
+    const blendedMap = new Map(scoreMap);
+    const ids = guidance.node_ids;
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = 0; j < ids.length; j++) {
+        if (i === j) continue;
+        const sc = guidance.raw_edge_scores[i][j];
+        if (sc !== null) blendedMap.set(`${ids[i]}->${ids[j]}`, sc);
+      }
+    }
+    effectiveScoreMap = blendedMap;
+  }
+
   const bandit = new ContextualBanditController({ mode: banditMode, usePriors: useBanditPriors });
   const routePool = [];
 
@@ -1378,7 +1788,6 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
     }
   };
 
-  // Initial construction
   let curRoutes = new Map();
   let curUnassigned = repairCustomers(
     evaluator,
@@ -1388,7 +1797,7 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
     rng,
     'tw_slack',
     neuralWeight,
-    scoreMap,
+    effectiveScoreMap,
   );
   localSearch(evaluator, curRoutes, problem);
   recordRoutes(curRoutes);
@@ -1400,14 +1809,13 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
   let bestScore = bestStats.objective + bestUnassigned.length * penalty;
   let curScore = bestScore;
 
-  // Admissible lower bound
   const totalDemand = problem.customers.reduce((s, c) => s + c.demand, 0);
   const maxCap = Math.max(...problem.vehicles.map((v) => v.capacity));
   const minFixed = Math.min(...problem.vehicles.map((v) => v.fixed_cost_km));
   const minVeh = Math.ceil(totalDemand / Math.max(maxCap, 1e-9));
   const dualBound = Math.max(
     1e-6,
-    minVeh * minFixed + problem.customers.reduce((s, c) => s + Math.hypot(problem.depot.x - c.x, problem.depot.y - c.y) * problem.road_factor * 0.55, 0),
+    minVeh * minFixed + problem.customers.reduce((s, c) => s + nodeDistKm(problem.depot, c) * problem.road_factor * 0.55, 0),
   );
 
   const convergence = [];
@@ -1479,7 +1887,7 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
       }
     }
 
-    const candUnassigned = repairCustomers(evaluator, candRoutes, removed, problem, rng, arm.repair, neuralWeight, scoreMap);
+    const candUnassigned = repairCustomers(evaluator, candRoutes, removed, problem, rng, arm.repair, neuralWeight, effectiveScoreMap);
     if (it % 4 === 0) localSearch(evaluator, candRoutes, problem);
     if (candUnassigned.length === 0) recordRoutes(candRoutes);
 
@@ -1571,6 +1979,14 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
       bandit_priors_loaded: useBanditPriors,
       acceptance,
       use_terrain: useTerrain,
+      longitudinal_physics: physicsParams !== null,
+      coord_mode: problem.coord_mode ?? 'planar',
+      ambient_temp_c: physicsParams ? physicsParams.ambient_temp_c : null,
+      wind_headwind_kmh: physicsParams ? physicsParams.wind_headwind_kmh : null,
+      usable_battery_frac: round(evaluator.usableBatteryFrac, 4),
+      risk_aversion: useParetoGuidance ? riskAversion : null,
+      cvar_90: riskSummary ? riskSummary.cvar_90 : null,
+      risk_summary: riskSummary,
       accel_backend: 'nodejs-js-bound-cache',
       set_partitioning_status: spStatus,
       route_pool_size: spPoolSize,
@@ -1581,7 +1997,7 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
     },
   };
   const formatted = formatResult(rawResult);
-  const audit = auditSolution(problem, rawResult, { useTerrain });
+  const audit = auditSolution(problem, rawResult, { useTerrain, physicsParams });
   formatted.audit_valid = audit.feasible;
   formatted.audit_violations = audit.violations;
   formatted.audit = audit;
@@ -1683,17 +2099,154 @@ export function makeSyntheticSchneiderInstance({
   return problemFromDict({ depot, customers, stations, vehicles, road_factor: 1.0, hazards });
 }
 
+export function makeBavariaAlpsGeoInstance() {
+  const depot = { id: 'D_MUC', lat: 48.1351, lon: 11.5820, kind: 'depot', ready_time: 0, due_time: 960, elevation_m: 519 };
+  const customers = [
+    { id: 'C_STA', lat: 47.9972, lon: 11.3408, kind: 'customer', demand: 25, ready_time: 20, due_time: 420, service_minutes: 15, elevation_m: 587 },
+    { id: 'C_WEI', lat: 47.8403, lon: 11.1422, kind: 'customer', demand: 30, ready_time: 45, due_time: 480, service_minutes: 18, elevation_m: 563 },
+    { id: 'C_GAP', lat: 47.4917, lon: 11.0955, kind: 'customer', demand: 35, ready_time: 100, due_time: 620, service_minutes: 25, elevation_m: 708 },
+    { id: 'C_MIT', lat: 47.4422, lon: 11.2611, kind: 'customer', demand: 20, ready_time: 110, due_time: 660, service_minutes: 18, elevation_m: 913 },
+    { id: 'C_TOL', lat: 47.7604, lon: 11.5567, kind: 'customer', demand: 28, ready_time: 40, due_time: 490, service_minutes: 15, elevation_m: 658 },
+    { id: 'C_TEG', lat: 47.7119, lon: 11.7583, kind: 'customer', demand: 22, ready_time: 60, due_time: 540, service_minutes: 15, elevation_m: 747 },
+    { id: 'C_ROS', lat: 47.8561, lon: 12.1289, kind: 'customer', demand: 32, ready_time: 40, due_time: 510, service_minutes: 20, elevation_m: 446 },
+    { id: 'C_ERD', lat: 48.3069, lon: 11.9069, kind: 'customer', demand: 20, ready_time: 30, due_time: 460, service_minutes: 15, elevation_m: 463 },
+    { id: 'C_FRE', lat: 48.4028, lon: 11.7489, kind: 'customer', demand: 26, ready_time: 35, due_time: 470, service_minutes: 15, elevation_m: 448 },
+    { id: 'C_FFB', lat: 48.1778, lon: 11.2556, kind: 'customer', demand: 24, ready_time: 20, due_time: 430, service_minutes: 15, elevation_m: 517 },
+  ];
+  const stations = [
+    { id: 'S_PEN', lat: 47.7510, lon: 11.3740, kind: 'station', ready_time: 0, due_time: 960, charging_power_kw: 150, elevation_m: 596 },
+    { id: 'S_MUR', lat: 47.6766, lon: 11.2017, kind: 'station', ready_time: 0, due_time: 960, charging_power_kw: 120, elevation_m: 690 },
+    { id: 'S_WEY', lat: 47.8780, lon: 11.7975, kind: 'station', ready_time: 0, due_time: 960, charging_power_kw: 150, elevation_m: 670 },
+    { id: 'S_FSW', lat: 48.2700, lon: 11.6100, kind: 'station', ready_time: 0, due_time: 960, charging_power_kw: 150, elevation_m: 480 },
+  ];
+  const vehicles = Array.from({ length: 4 }, (_, i) => ({
+    id: `ALP_${i + 1}`,
+    capacity: 120,
+    battery_kwh: 185,
+    initial_charge_kwh: 165,
+    reserve_kwh: 14,
+    consumption_kwh_per_km: 0.72,
+    speed_kmph: 78,
+    max_route_minutes: 840,
+    fixed_cost_km: 45,
+    energy_load_factor: 0.14,
+    charging_curve: DEFAULT_CC_CV_CURVE,
+  }));
+  const hazards = {
+    zones: [
+      { id: 'Z_FOEHN', lat: 47.63, lon: 11.42, radius_km: 16.0, speed_mult: 0.62, energy_mult: 1.35, label: 'Alpine Snow Squall' },
+    ],
+    barriers: [
+      { id: 'B_PASS', lat1: 47.55, lon1: 11.22, lat2: 47.62, lon2: 11.39, label: 'Avalanche Road Closure' },
+    ],
+    disabled_stations: [],
+  };
+  return problemFromDict({
+    depot,
+    customers,
+    stations,
+    vehicles,
+    road_factor: 1.18,
+    coord_mode: 'latlon',
+    hazards,
+    physics_params: {
+      ...DEFAULT_PHYSICS_PARAMS,
+      ambient_temp_c: -4.0,
+      wind_headwind_kmh: 18.0,
+      mass_empty_kg: 5200,
+      payload_kg: 2200,
+      cd: 0.42,
+      frontal_area_m2: 5.8,
+      regen_power_kw: 140,
+    },
+  });
+}
+
+export function makeCarpathiansGeoInstance() {
+  const depot = { id: 'D_OTP', lat: 44.4268, lon: 26.1025, kind: 'depot', ready_time: 0, due_time: 960, elevation_m: 85 };
+  const customers = [
+    { id: 'C_PLO', lat: 44.9367, lon: 26.0129, kind: 'customer', demand: 26, ready_time: 30, due_time: 480, service_minutes: 15, elevation_m: 150 },
+    { id: 'C_CMP', lat: 45.1282, lon: 25.7381, kind: 'customer', demand: 22, ready_time: 60, due_time: 520, service_minutes: 15, elevation_m: 445 },
+    { id: 'C_SIN', lat: 45.3500, lon: 25.5500, kind: 'customer', demand: 30, ready_time: 100, due_time: 620, service_minutes: 20, elevation_m: 860 },
+    { id: 'C_PRD', lat: 45.5050, lon: 25.5767, kind: 'customer', demand: 28, ready_time: 120, due_time: 680, service_minutes: 22, elevation_m: 1033 },
+    { id: 'C_BV', lat: 45.6579, lon: 25.6012, kind: 'customer', demand: 34, ready_time: 140, due_time: 740, service_minutes: 25, elevation_m: 600 },
+    { id: 'C_TGV', lat: 44.9254, lon: 25.4567, kind: 'customer', demand: 24, ready_time: 40, due_time: 520, service_minutes: 16, elevation_m: 280 },
+    { id: 'C_BUZ', lat: 45.1500, lon: 26.8233, kind: 'customer', demand: 25, ready_time: 55, due_time: 560, service_minutes: 18, elevation_m: 95 },
+    { id: 'C_PIT', lat: 44.8565, lon: 24.8692, kind: 'customer', demand: 28, ready_time: 60, due_time: 600, service_minutes: 20, elevation_m: 287 },
+  ];
+  const stations = [
+    { id: 'S_PLO', lat: 44.9400, lon: 26.0600, kind: 'station', ready_time: 0, due_time: 960, charging_power_kw: 150, elevation_m: 152 },
+    { id: 'S_COM', lat: 45.2528, lon: 25.6361, kind: 'station', ready_time: 0, due_time: 960, charging_power_kw: 120, elevation_m: 580 },
+    { id: 'S_GAI', lat: 44.7186, lon: 25.3186, kind: 'station', ready_time: 0, due_time: 960, charging_power_kw: 150, elevation_m: 192 },
+    { id: 'S_URZ', lat: 44.7167, lon: 26.6333, kind: 'station', ready_time: 0, due_time: 960, charging_power_kw: 120, elevation_m: 60 },
+  ];
+  const vehicles = Array.from({ length: 4 }, (_, i) => ({
+    id: `CAR_${i + 1}`,
+    capacity: 110,
+    battery_kwh: 220,
+    initial_charge_kwh: 190,
+    reserve_kwh: 16,
+    consumption_kwh_per_km: 0.78,
+    speed_kmph: 76,
+    max_route_minutes: 900,
+    fixed_cost_km: 48,
+    energy_load_factor: 0.14,
+    charging_curve: DEFAULT_CC_CV_CURVE,
+  }));
+  const hazards = {
+    zones: [
+      { id: 'Z_PASS', lat: 45.40, lon: 25.60, radius_km: 20.0, speed_mult: 0.58, energy_mult: 1.4, label: 'Prahova Valley Blizzard' },
+    ],
+    barriers: [],
+    disabled_stations: ['S_COM'],
+  };
+  return problemFromDict({
+    depot,
+    customers,
+    stations,
+    vehicles,
+    road_factor: 1.22,
+    coord_mode: 'latlon',
+    hazards,
+    physics_params: {
+      ...DEFAULT_PHYSICS_PARAMS,
+      ambient_temp_c: -6.0,
+      wind_headwind_kmh: 22.0,
+      mass_empty_kg: 5800,
+      payload_kg: 2600,
+      cd: 0.48,
+      frontal_area_m2: 6.4,
+      regen_power_kw: 140,
+    },
+  });
+}
+
 export function getPresetScenarios() {
   const demoPath = path.join(__dirname, 'examples', 'evrptw_demo.json');
   const demoRaw = JSON.parse(fs.readFileSync(demoPath, 'utf-8'));
   demoRaw.hazards = { zones: [], barriers: [], disabled_stations: [] };
+  const demoProblem = problemFromDict(demoRaw);
 
   return {
+    bavaria_alps_geo: {
+      id: 'bavaria_alps_geo',
+      name: 'Munich -> Bavarian Alps (Real Geo)',
+      description: 'Live Lat/Lon corridor with Haversine routing, -4°C cold derate, headwind, alpine grades, snow squall, and avalanche pass closure.',
+      problem: makeBavariaAlpsGeoInstance(),
+      defaultIterations: 150,
+    },
+    carpathians_corridor_geo: {
+      id: 'carpathians_corridor_geo',
+      name: 'Bucharest -> Carpathians (Real Geo)',
+      description: 'Live Lat/Lon mountain pass corridor with -6°C cold derate, Prahova blizzard, and S_COM station outage.',
+      problem: makeCarpathiansGeoInstance(),
+      defaultIterations: 150,
+    },
     demo_6: {
       id: 'demo_6',
       name: 'Demo Fleet (6 Customers)',
       description: 'Embedded examples/evrptw_demo.json instance (2 EVs, 3 chargers, road factor 1.15).',
-      problem: demoRaw,
+      problem: demoProblem,
       defaultIterations: 120,
     },
     schneider_c20: {
