@@ -9,11 +9,14 @@ import { WebSocketServer } from 'ws';
 import {
   auditSolution,
   computeProblemGuidance,
+  detectAirspaceConflicts,
   getPresetScenarios,
   loadBanditPriors,
   makeSyntheticSchneiderInstance,
   problemFromDict,
+  resolveAirspaceConflicts,
   resolvePhysicsParams,
+  resolveRouting,
   solveEvrp,
   solveMilp,
 } from './evrp.js';
@@ -28,7 +31,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = '0.0.0.0';
-const VERSION = '0.9.0';
+const VERSION = '1.1.0';
 const JOB_TTL_MS = 15 * 60 * 1000;
 const MAX_JOBS = 100;
 
@@ -112,6 +115,15 @@ app.get('/health', (_req, res) => {
       'route_pool_set_partitioning',
       'independent_auditor',
       'exact_binary_bnb_milp',
+      'multimodal_fleet',
+      'airspace_deconfliction_4d',
+      'eurasia_corridor',
+      'co2_emissions_audit',
+      'modular_engine',
+      'intermodal_transshipment',
+      'tandem_drone_sync',
+      'osrm_routing_adapter',
+      'no_fly_zones',
     ],
   });
 });
@@ -218,6 +230,44 @@ app.post('/v1/neuro_guidance', (req, res) => {
       return;
     }
     const result = computeProblemGuidance(problem, body);
+    res.json(result);
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+  }
+});
+
+app.post('/v1/airspace/check', (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const problem = problemFromDict(body.problem);
+    const routes = body.routes ?? body.result?.routes ?? {};
+    if (body.resolve === true) {
+      const { routes: resolvedRoutes, report } = resolveAirspaceConflicts(problem, routes);
+      res.json({ ...report, routes: resolvedRoutes });
+      return;
+    }
+    const conflicts = detectAirspaceConflicts(problem, routes);
+    res.json({
+      airspace_safe: conflicts.length === 0,
+      remaining_conflicts: conflicts.length,
+      conflicts,
+    });
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+  }
+});
+
+app.post('/v1/routing/resolve', async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const problem = problemFromDict(body.problem);
+    const result = await resolveRouting(problem, {
+      routing_provider: body.routing_provider ?? 'osrm',
+      timeoutMs: body.timeout_ms ?? 2500,
+      includeElevation: body.include_elevation === true,
+      includePolylines: body.include_polylines !== false,
+      polylinePairs: body.polyline_pairs ?? [],
+    });
     res.json(result);
   } catch (err) {
     res.status(422).json({ detail: err.message });

@@ -1,27 +1,32 @@
-# NeuSolver v0.9.0 (NOVA Route)
+# NeuSolver v1.1.0 (NOVA Route)
 
-**Neuro-Symbolic EVRPTW-NL Optimization Studio** — interactive web workbench powered by Node.js/Express with first-principles longitudinal vehicle physics, cold-weather battery derating, risk-aware Pareto guidance, live Leaflet.js + OpenStreetMap routing, streaming SSE/WebSocket solvers, exact binary MILP, and an independent physics auditor.
+**Modular Multi-Modal Neuro-Symbolic Logistics Studio** — interactive web workbench powered by Node.js/Express with a clean `src/engine/` architecture, heterogeneous four-mode fleet physics (`ev_truck`, `ice_truck`, `cargo_plane`, `drone`), cooperative intermodal transshipment (`cargo_plane → truck → tandem drone`), optional real-world **OSRM** road routing with deterministic Haversine fallback, 3D directional airspace deconfliction with no-fly zones, live Leaflet.js + OpenStreetMap maps, streaming SSE/WebSocket solvers, exact binary MILP, and an independent zero-cache auditor.
 
 ---
 
-## Architecture
+## Architecture (`src/engine/`)
 
-- **`physics.js`** — First-principles longitudinal vehicle dynamics & risk engine:
-  - ISA atmosphere (`airDensityKgM3`), aerodynamic drag (`cd`, `frontal_area_m2`), headwind projection, speed-dependent rolling resistance, drivetrain efficiency curve, curvature cornering speed caps, SOC-limited regenerative braking, HVAC auxiliary load, and cold-weather battery derating (`usableBatteryFraction`).
-  - `TimeDependentTravelTimeModel` with damped midpoint fixed-point solver and FIFO verification.
-  - Great-circle Haversine distance (`haversineKm`) and local tangent-plane projection (`projectLatLonToKm`).
-  - Monte-Carlo logit-noise ensemble uncertainty (`neuralEnsembleUncertainty` — zero probability inversion on blocked/zero arcs).
-  - Single-source multi-objective **Pareto Label-Setting Router** (time, energy, risk) with discrete `CVaR_alpha`.
-  - **Ornstein-Uhlenbeck storm scenario generator** with greedy O(N·K) **Wasserstein-1** scenario reduction.
-  - Strict JSON serialization (`finiteMatrixToJson`) converting `Infinity`, `-Infinity`, and `NaN` to `null`.
-- **`evrp.js`** — Hybrid EVRPTW-NL engine (`ALNS` + Contextual Bandit `UCB1`/`Thompson`/`Roulette` + 10-feature Physics-GNN edge scorer + Route-Pool Set-Partitioning Branch-and-Bound + independent `auditSolution` + exact binary Branch-and-Bound MILP solver). Enforces blocked corridors, station outages, CC-CV charging taper, and cold-weather battery derating identically in solver and auditor.
-- **`server.js`** — Express + WebSocket API server on port `3000` with TTL/bounded async job storage, SSE/WS backpressure guards, and strict `422` validation.
-- **`docs/index.html`** — Interactive studio UI featuring:
-  - Dual-mode **Leaflet.js + OpenStreetMap** map layer (with automatic offline HiDPI Canvas fallback) and real-world presets (`bavaria_alps_geo`, `carpathians_corridor_geo`).
-  - Live weather & risk controls (Ambient Temp, Headwind, Risk Aversion, Longitudinal Dynamics, Pareto guidance).
-  - All 6 map editing tools (`Inspect`, `+ Customer`, `+ Charger`, `Outage`, `+ Storm`, `Block Road`).
-  - **MILP Studio**, **Benchmarks** (historical Python/C++20 CSV artifacts — clearly separated from live Node.js timings), and **API Explorer**.
-- **`tests/studio.test.js`** — Automated `node:test` verification suite covering physics invariants, risk/Pareto math, independent auditor tamper detection, and live HTTP endpoints.
+```text
+evrp.js                        # Backward-compatible barrel re-export
+physics.js                     # First-principles longitudinal dynamics, ISA density, Pareto/CVaR, OU/W1 storms
+server.js                      # Express + WebSocket API server (port 3000)
+src/engine/
+  ├── models.js                # Domain models, validation, coord helpers, RNG, bandit priors, intermodal links
+  ├── physics.js               # Multi-modal arc physics (EV, ICE, Aviation, Drone) & refill/turnaround timing
+  ├── airspace.js              # 3D directional flight levels (FL300–FL390, 120–400m), NFZs, 4D deconfliction
+  ├── routing_provider.js      # OSRM Table/Route + Open-Elevation adapter (LRU cache, timeout, Haversine fallback)
+  ├── auditor.js               # Independent zero-cache auditor (physics, airspace, NFZ, transfer & tandem sync)
+  ├── solver.js                # Contextual Bandit ALNS, intermodal/tandem sync, pool set-partitioning, binary MILP
+  └── presets.js               # Built-in presets incl. eurasia_corridor & intermodal_tandem_eu
+docs/index.html                # Dual-mode Leaflet OSM + offline Canvas Workbench UI
+tests/studio.test.js           # Automated node:test regression & integration suite
+```
+
+### Key v1.1.0 Capabilities
+- **Cooperative Intermodal Transshipment (`transfer_hub`)**: Long-haul `cargo_plane` legs hand off cargo to `ev_truck`/`ice_truck` with enforced `outbound_departure >= inbound_arrival + transfer_minutes`.
+- **Tandem Drone-Truck Synchronization**: Drones launch from and recover back onto a carrier truck rendezvous stop with audited sync buffers (`drone_launch`, `drone_recover`).
+- **Real-World Road Network (`routing_provider: "osrm" | "haversine"`)**: Queries public OSRM Table/Route APIs (+ optional Open-Elevation) with strict timeouts, bounded LRU caching, GeoJSON Leaflet polylines, and automatic deterministic fallback to `Haversine × road_factor` when offline or rate-limited.
+- **No-Fly Zones & 4D Airspace Deconfliction**: Directional flight-level stratification (eastbound odd / westbound even), pairwise separation resolution, and independent no-fly zone breach detection.
 
 ---
 
@@ -29,8 +34,8 @@
 
 ```bash
 npm install
-npm test        # Run automated unit & API integration tests
-npm run lint    # Syntax validation across physics.js, evrp.js, server.js, tests/studio.test.js
+npm test        # Run all unit, intermodal, OSRM, airspace, and HTTP API tests
+npm run lint    # Syntax check across physics.js, evrp.js, server.js, src/engine/*.js, tests/studio.test.js
 npm start       # Launch studio at http://localhost:3000
 ```
 
@@ -40,13 +45,15 @@ npm start       # Launch studio at http://localhost:3000
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `GET` | `/health` | Engine version (`0.9.0`), backend capabilities, active jobs |
-| `GET` | `/v1/presets` | Real-geo (`bavaria_alps_geo`, `carpathians_corridor_geo`) & synthetic presets |
-| `GET` | `/v1/benchmarks` | Historical audit CSVs (`benchmarks/*.csv`) and `data/bandit_priors.json` |
+| `GET` | `/health` | Engine version (`1.1.0`), backend capabilities, active jobs |
+| `GET` | `/v1/presets` | `eurasia_corridor`, `intermodal_tandem_eu`, real-geo & synthetic presets |
+| `GET` | `/v1/benchmarks` | Historical Python/C++20 audit CSVs (`benchmarks/*.csv`) and `data/bandit_priors.json` |
 | `GET` | `/v1/demo` | Synthetic EVRPTW-NL demo (`n_customers`, `iterations`, `seed`, `terrain`) |
-| `POST` | `/v1/terrain_physics` | Square `(N×N)` longitudinal physics edge matrices, `usable_battery_frac`, optional `fifo_ok` (JSON-safe: `Infinity` → `null`) |
-| `POST` | `/v1/neuro_guidance` | MC ensemble uncertainty, `risk_matrix`, `cvar_90`, OU/W1 storm weights, and per-customer Pareto paths |
-| `POST` | `/v1/solve_evrp` | Full EVRPTW-NL solve with independent audit report |
+| `POST` | `/v1/routing/resolve` | OSRM driving matrix + polylines with automatic Haversine fallback |
+| `POST` | `/v1/airspace/check` | 4D spatiotemporal airspace conflict detection & resolution |
+| `POST` | `/v1/terrain_physics` | Square `(N×N)` longitudinal physics edge matrices, `usable_battery_frac`, optional `fifo_ok` |
+| `POST` | `/v1/neuro_guidance` | MC ensemble uncertainty, `risk_matrix`, `cvar_90`, OU/W1 storm weights, Pareto paths |
+| `POST` | `/v1/solve_evrp` | Full multi-modal solve + intermodal/tandem sync + 4D deconfliction + audit |
 | `POST` | `/v1/solve_evrp/stream` | Server-Sent Events (`progress` / `result` / `error`) |
 | `WS` | `/v1/ws/solve_evrp` | Bidirectional WebSocket streaming with live cancel |
 | `POST` | `/v1/solve_evrp/async` | Background solve job returning `job_id` (TTL evicted) |
@@ -57,14 +64,6 @@ npm start       # Launch studio at http://localhost:3000
 
 ---
 
-## Scope & Historical Artifacts
-
-- This repository snapshot runs as a self-contained **Node.js** web studio (`physics.js`, `evrp.js`, `server.js`, `docs/index.html`).
-- Files in `benchmarks/*.csv` and `data/bandit_priors.json` are historical measurements from the Python/C++20 research releases and are labeled separately from live Node.js runtimes.
-- Heuristic EVRPTW solutions do not claim global optimality unless explicitly stated (`optimality_proven: false`).
-
----
-
 ## Pushing to GitHub (`B13-ss/neusolver`)
 
 From a local terminal after syncing/exporting this workspace:
@@ -72,7 +71,7 @@ From a local terminal after syncing/exporting this workspace:
 ```bash
 git status
 git add .
-git commit -m "feat: upgrade NeuSolver to v0.9.0 (NOVA Route) with longitudinal physics, Pareto risk guidance, Leaflet OSM maps, and test suite"
+git commit -m "feat: upgrade NeuSolver to v1.1.0 (modular src/engine, intermodal tandem drones, OSRM routing, NFZ auditing)"
 git remote add origin https://github.com/B13-ss/neusolver.git  # skip if already set
 git push -u origin main
 ```
