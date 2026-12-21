@@ -1,0 +1,358 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import { WebSocketServer } from 'ws';
+import {
+  auditSolution,
+  getPresetScenarios,
+  loadBanditPriors,
+  makeSyntheticSchneiderInstance,
+  problemFromDict,
+  solveEvrp,
+  solveMilp,
+} from './evrp.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT ?? 3000);
+const HOST = '0.0.0.0';
+const VERSION = '0.8.0';
+const JOB_TTL_MS = 15 * 60 * 1000;
+const MAX_JOBS = 100;
+
+const BANDIT_PRIORS_PATH = path.join(__dirname, 'data', 'bandit_priors.json');
+const JOBS = new Map();
+
+function pruneJobs() {
+  const now = Date.now();
+  for (const [id, job] of JOBS.entries()) {
+    if (job.status !== 'RUNNING' && job.status !== 'CANCELLING' && now - job.created_at > JOB_TTL_MS) {
+      JOBS.delete(id);
+    }
+  }
+  while (JOBS.size > MAX_JOBS) {
+    const oldest = JOBS.keys().next().value;
+    JOBS.delete(oldest);
+  }
+}
+
+function parseCsv(filePath) {
+  if (!fs.existsSync(filePath)) return [];
+  const lines = fs.readFileSync(filePath, 'utf-8').trim().split(/\r?\n/);
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(',').map((h) => h.trim());
+  return lines.slice(1).filter(Boolean).map((line) => {
+    const cols = line.split(',').map((c) => c.trim());
+    const obj = {};
+    headers.forEach((h, i) => {
+      const v = cols[i];
+      if (v === 'True') obj[h] = true;
+      else if (v === 'False') obj[h] = false;
+      else if (v !== '' && Number.isFinite(Number(v))) obj[h] = Number(v);
+      else obj[h] = v;
+    });
+    return obj;
+  });
+}
+
+const app = express();
+app.use(express.json({ limit: '10mb' }));
+
+const corsEnv = (process.env.NEUSOLVER_CORS_ORIGINS ?? '').trim();
+if (corsEnv) {
+  const origins = corsEnv.split(',').map((s) => s.trim()).filter(Boolean);
+  app.use(cors({ origin: origins, methods: ['GET', 'POST', 'OPTIONS'], allowedHeaders: ['*'] }));
+}
+
+app.get('/health', (_req, res) => {
+  pruneJobs();
+  const priors = loadBanditPriors(BANDIT_PRIORS_PATH);
+  res.json({
+    status: 'ok',
+    platform: 'NeuSolver',
+    version: VERSION,
+    verticals: ['evrp'],
+    milp_backend: 'nodejs-bnb',
+    accel_backend: 'nodejs-js-bound-cache',
+    torch_available: false,
+    gnn_weights_available: false,
+    gnn_v2_weights_available: false,
+    gnn_v3_weights_available: false,
+    gnn_trained: false,
+    gnn_backend: 'physics-gnn-10feat',
+    bandit_priors_available: fs.existsSync(BANDIT_PRIORS_PATH),
+    bandit_priors_count: Object.keys(priors).length,
+    active_jobs: [...JOBS.values()].filter((j) => j.status === 'RUNNING').length,
+    features: [
+      'sse_stream',
+      'websocket_stream',
+      'async_jobs_ttl',
+      'physics_gnn_10feat',
+      'terrain_hazards',
+      'blocked_corridors',
+      'station_outages',
+      'route_pool_set_partitioning',
+      'independent_auditor',
+      'exact_binary_bnb_milp',
+    ],
+  });
+});
+
+app.get('/v1/presets', (_req, res) => {
+  try {
+    res.json({ presets: Object.values(getPresetScenarios()) });
+  } catch (err) {
+    res.status(500).json({ detail: err.message });
+  }
+});
+
+app.get('/v1/benchmarks', (_req, res) => {
+  try {
+    const dir = path.join(__dirname, 'benchmarks');
+    const priorsRaw = loadBanditPriors(BANDIT_PRIORS_PATH);
+    const banditPriors = Object.entries(priorsRaw)
+      .map(([pair, vals]) => ({ pair, ...vals }))
+      .sort((a, b) => b.weight - a.weight);
+
+    res.json({
+      source: 'benchmarks/*.csv + data/bandit_priors.json',
+      note: 'Historical project-reported measurements from Python/C++20 audits (not live Node.js timings).',
+      cpp_vs_python: parseCsv(path.join(dir, 'cpp_vs_python.csv')),
+      ablation_results: parseCsv(path.join(dir, 'ablation_results.csv')),
+      statistical_results: parseCsv(path.join(dir, 'statistical_results.csv')),
+      competitor_comparison: parseCsv(path.join(dir, 'competitor_comparison.csv')),
+      bandit_priors: banditPriors,
+    });
+  } catch (err) {
+    res.status(500).json({ detail: err.message });
+  }
+});
+
+app.post('/v1/audit', (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const problem = problemFromDict(body.problem);
+    const report = auditSolution(problem, body.result ?? {}, {
+      useTerrain: body.use_terrain !== false,
+    });
+    res.json(report);
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+  }
+});
+
+app.post('/v1/solve_milp', (req, res) => {
+  try {
+    const result = solveMilp(req.body ?? {});
+    res.json(result);
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+  }
+});
+
+app.post('/v1/solve_evrp', async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const problem = problemFromDict(body.problem);
+    const { formatted } = await solveEvrp(problem, body);
+    res.json(formatted);
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+  }
+});
+
+app.post('/v1/solve_evrp/stream', async (req, res) => {
+  let problem;
+  const body = req.body ?? {};
+  try {
+    problem = problemFromDict(body.problem);
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  let cancelled = false;
+  req.on('close', () => { cancelled = true; });
+
+  try {
+    const { formatted } = await solveEvrp(problem, body, {
+      isCancelled: () => cancelled,
+      onProgress: (ev) => {
+        if (!cancelled) {
+          res.write(`event: progress\ndata: ${JSON.stringify(ev)}\n\n`);
+        }
+      },
+    });
+    if (!cancelled) {
+      res.write(`event: result\ndata: ${JSON.stringify(formatted)}\n\n`);
+    }
+  } catch (err) {
+    if (!cancelled) {
+      res.write(`event: error\ndata: ${JSON.stringify({ message: err.message })}\n\n`);
+    }
+  } finally {
+    res.end();
+  }
+});
+
+app.post('/v1/solve_evrp/async', (req, res) => {
+  pruneJobs();
+  let problem;
+  const body = req.body ?? {};
+  try {
+    problem = problemFromDict(body.problem);
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
+    return;
+  }
+
+  const jobId = crypto.randomUUID();
+  const job = {
+    job_id: jobId,
+    status: 'RUNNING',
+    created_at: Date.now(),
+    cancelled: false,
+    latest_telemetry: null,
+    result: null,
+    error: null,
+  };
+  JOBS.set(jobId, job);
+
+  setImmediate(async () => {
+    try {
+      const { formatted } = await solveEvrp(problem, body, {
+        isCancelled: () => job.cancelled,
+        onProgress: (ev) => {
+          job.latest_telemetry = ev;
+        },
+      });
+      job.result = formatted;
+      job.status = job.cancelled ? 'CANCELLED' : 'COMPLETED';
+    } catch (err) {
+      job.error = err.message;
+      job.status = 'FAILED';
+    }
+  });
+
+  res.json({ job_id: jobId, status: 'RUNNING' });
+});
+
+app.get('/v1/jobs/:jobId', (req, res) => {
+  pruneJobs();
+  const job = JOBS.get(req.params.jobId);
+  if (!job) {
+    res.status(404).json({ detail: `unknown job_id: ${req.params.jobId}` });
+    return;
+  }
+  res.json({
+    job_id: job.job_id,
+    status: job.status,
+    latest_telemetry: job.latest_telemetry,
+    result: job.result,
+    error: job.error,
+  });
+});
+
+app.post('/v1/jobs/:jobId/cancel', (req, res) => {
+  const job = JOBS.get(req.params.jobId);
+  if (!job) {
+    res.status(404).json({ detail: `unknown job_id: ${req.params.jobId}` });
+    return;
+  }
+  job.cancelled = true;
+  if (job.status === 'RUNNING') job.status = 'CANCELLING';
+  res.json({ job_id: job.job_id, status: job.status });
+});
+
+app.get('/v1/demo', async (req, res) => {
+  const nCustomers = Math.max(4, Math.min(100, Number(req.query.n_customers ?? 20)));
+  const iterations = Math.max(0, Math.min(1000, Number(req.query.iterations ?? 60)));
+  const seed = Number(req.query.seed ?? 2026);
+  const useBanditPriors = String(req.query.use_bandit_priors ?? 'true') !== 'false';
+  const terrain = String(req.query.terrain ?? 'false') === 'true';
+
+  try {
+    const problem = makeSyntheticSchneiderInstance({
+      nCustomers,
+      nStations: Math.max(4, Math.floor(nCustomers / 5)),
+      seed,
+      terrain,
+      nonlinearCharging: terrain,
+    });
+    const { formatted } = await solveEvrp(problem, {
+      iterations,
+      seed,
+      use_bandit_priors: useBanditPriors,
+      use_terrain: terrain,
+    });
+    res.json(formatted);
+  } catch (err) {
+    res.status(500).json({ detail: err.message });
+  }
+});
+
+// Serve static assets, examples, benchmarks, data, and docs/index.html
+app.use('/assets', express.static(path.join(__dirname, 'assets')));
+app.use('/examples', express.static(path.join(__dirname, 'examples')));
+app.use('/benchmarks', express.static(path.join(__dirname, 'benchmarks')));
+app.use('/data', express.static(path.join(__dirname, 'data')));
+app.use(express.static(path.join(__dirname, 'docs')));
+
+app.get('*', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'docs', 'index.html'));
+});
+
+const server = http.createServer(app);
+
+// Bidirectional WebSocket streaming multiplexed on port 3000 with live cancel
+const wss = new WebSocketServer({ server, path: '/v1/ws/solve_evrp' });
+wss.on('connection', (ws) => {
+  let cancelled = false;
+  let started = false;
+  ws.on('close', () => { cancelled = true; });
+  ws.on('message', async (raw) => {
+    try {
+      const msg = JSON.parse(raw.toString('utf-8'));
+      if (msg.action === 'cancel') {
+        cancelled = true;
+        return;
+      }
+      if (started) return;
+      started = true;
+      const problem = problemFromDict(msg.problem);
+      const { formatted } = await solveEvrp(problem, msg, {
+        isCancelled: () => cancelled,
+        onProgress: (ev) => {
+          if (!cancelled && ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: 'progress', data: ev }));
+          }
+        },
+      });
+      if (!cancelled && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'result', data: formatted }));
+      }
+    } catch (err) {
+      if (ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'error', data: { message: err.message } }));
+      }
+    } finally {
+      if (!started || ws.readyState === 1) {
+        setTimeout(() => { try { ws.close(); } catch { /* noop */ } }, 40);
+      }
+    }
+  });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`NeuSolver v${VERSION} server running at http://${HOST}:${PORT}`);
+});

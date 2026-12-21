@@ -1,0 +1,122 @@
+{
+  "cluster_route+tw_slack": {
+    "weight": 3.0,
+    "alpha": 2.0992,
+    "beta": 3.9008,
+    "efficiency": 25.3848
+  },
+  "worst+regret_2": {
+    "weight": 1.5418,
+    "alpha": 3.3764,
+    "beta": 2.6236,
+    "efficiency": 10.5787
+  },
+  "shaw+tw_slack": {
+    "weight": 1.4639,
+    "alpha": 3.3232,
+    "beta": 2.6768,
+    "efficiency": 9.7872
+  },
+  "shaw+regret_2": {
+    "weight": 1.386,
+    "alpha": 3.2732,
+    "beta": 2.7268,
+    "efficiency": 8.9964
+  },
+  "shaw+dynamic_charger": {
+    "weight": 1.3647,
+    "alpha": 3.4111,
+    "beta": 2.5889,
+    "efficiency": 8.7798
+  },
+  "shaw+regret_3": {
+    "weight": 1.2488,
+    "alpha": 3.5923,
+    "beta": 2.4077,
+    "efficiency": 7.6033
+  },
+  "worst+regret_3": {
+    "weight": 1.1737,
+    "alpha": 3.3539,
+    "beta": 2.6461,
+    "efficiency": 6.8408
+  },
+  "cluster_route+regret_2": {
+    "weight": 1.0833,
+    "alpha": 2.5,
+    "beta": 3.5,
+    "efficiency": 5.9233
+  },
+  "worst+regret_4": {
+    "weight": 1.0392,
+    "alpha": 3.359,
+    "beta": 2.641,
+    "efficiency": 5.4754
+  },
+  "shaw+regret_4": {
+    "weight": 0.9185,
+    "alpha": 3.6034,
+    "beta": 2.3966,
+    "efficiency": 4.2493
+  },
+  "worst+dynamic_charger": {
+    "weight": 0.8644,
+    "alpha": 2.5215,
+    "beta": 3.4785,
+    "efficiency": 3.7003
+  },
+  "worst+tw_slack": {
+    "weight": 0.8206,
+    "alpha": 2.9455,
+    "beta": 3.0545,
+    "efficiency": 3.2552
+  },
+  "critical_charger+dynamic_charger": {
+    "weight": 0.772,
+    "alpha": 2.2743,
+    "beta": 3.7257,
+    "efficiency": 2.762
+  },
+  "cluster_route+regret_4": {
+    "weight": 0.7488,
+    "alpha": 2.5144,
+    "beta": 3.4856,
+    "efficiency": 2.5263
+  },
+  "critical_charger+regret_2": {
+    "weight": 0.738,
+    "alpha": 2.9459,
+    "beta": 3.0541,
+    "efficiency": 2.4162
+  },
+  "cluster_route+dynamic_charger": {
+    "weight": 0.7319,
+    "alpha": 2.2857,
+    "beta": 3.7143,
+    "efficiency": 2.3547
+  },
+  "cluster_route+regret_3": {
+    "weight": 0.7243,
+    "alpha": 2.5309,
+    "beta": 3.4691,
+    "efficiency": 2.277
+  },
+  "critical_charger+regret_3": {
+    "weight": 0.6863,
+    "alpha": 3.0369,
+    "beta": 2.9631,
+    "efficiency": 1.8918
+  },
+  "critical_charger+tw_slack": {
+    "weight": 0.647,
+    "alpha": 2.2923,
+    "beta": 3.7077,
+    "efficiency": 1.4929
+  },
+  "critical_charger+regret_4": {
+    "weight": 0.5946,
+    "alpha": 2.3824,
+    "beta": 3.6176,
+    "efficiency": 0.9605
+  }
+}
