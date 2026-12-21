@@ -1,0 +1,7 @@
+mode,mean_obj,best_obj,std_obj,mean_time_s,audit_pass_pct
+ALNS_only,494.217,488.344,5.333,0.1773,100.0
+Polymerase_only,829.255,829.255,0.0,0.0783,100.0
+GNN+ALNS,488.493,487.703,0.63,0.1805,100.0
+GNN+Polymerase,874.603,829.255,25.35,0.08,100.0
+ALNS+Polymerase,494.217,488.344,5.333,0.2118,100.0
+Full_Hybrid,487.996,486.606,0.777,0.6814,100.0

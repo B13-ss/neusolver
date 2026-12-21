@@ -1,0 +1,21 @@
+{
+  "road_factor": 1.15,
+  "depot": {"id": "DEPOT", "x": 0, "y": 0},
+  "customers": [
+    {"id": "C1", "x": 5, "y": 2, "demand": 2, "ready_time": 0, "due_time": 180, "service_minutes": 8},
+    {"id": "C2", "x": 8, "y": 3, "demand": 2, "ready_time": 15, "due_time": 220, "service_minutes": 8},
+    {"id": "C3", "x": 4, "y": 7, "demand": 1, "ready_time": 0, "due_time": 240, "service_minutes": 6},
+    {"id": "C4", "x": -3, "y": 6, "demand": 2, "ready_time": 30, "due_time": 260, "service_minutes": 7},
+    {"id": "C5", "x": -7, "y": 2, "demand": 1, "ready_time": 0, "due_time": 240, "service_minutes": 5},
+    {"id": "C6", "x": -5, "y": -4, "demand": 2, "ready_time": 0, "due_time": 280, "service_minutes": 8}
+  ],
+  "stations": [
+    {"id": "S1", "x": 3, "y": 4, "charging_power_kw": 60},
+    {"id": "S2", "x": -4, "y": 1, "charging_power_kw": 50},
+    {"id": "S3", "x": 1, "y": -3, "charging_power_kw": 100}
+  ],
+  "vehicles": [
+    {"id": "EV-1", "capacity": 7, "battery_kwh": 42, "initial_charge_kwh": 42, "reserve_kwh": 4, "consumption_kwh_per_km": 0.72, "speed_kmph": 35, "max_route_minutes": 480, "fixed_cost_km": 15},
+    {"id": "EV-2", "capacity": 7, "battery_kwh": 42, "initial_charge_kwh": 42, "reserve_kwh": 4, "consumption_kwh_per_km": 0.72, "speed_kmph": 35, "max_route_minutes": 480, "fixed_cost_km": 15}
+  ]
+}

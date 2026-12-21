@@ -1,0 +1,1 @@
+"""General mathematical optimization core."""

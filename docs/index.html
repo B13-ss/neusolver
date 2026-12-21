@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#101828" />
+  <meta name="description" content="NeuSolver v0.7.1 builds auditable hybrid neuro-symbolic optimization technology for electric vehicle routing and mixed-integer decision systems." />
+  <title>NeuSolver v0.7.1 — Solve Smarter. Move Further.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['DM Mono', 'monospace'],
+          },
+          colors: {
+            ink: '#101828',
+            ink2: '#172338',
+            paper: '#f7f9fc',
+            brand: '#1769e8',
+            brandHover: '#0e56c5',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      color: #101828;
+      background-color: #f7f9fc;
+      -webkit-font-smoothing: antialiased;
+    }
+    .hero-grid-bg {
+      background-image:
+        linear-gradient(rgba(23, 105, 232, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(23, 105, 232, 0.05) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    .orbit-ring {
+      border: 1px solid #dce7f8;
+      border-radius: 9999px;
+    }
+    input[type="range"] {
+      accent-color: #3d87ff;
+    }
+  </style>
+</head>
+<body class="overflow-x-hidden selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- Sticky Navigation -->
+  <header class="sticky top-0 z-40 h-[72px] bg-white/90 backdrop-blur-lg border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <a href="#top" class="flex items-center gap-2.5 shrink-0 font-extrabold text-lg tracking-tight text-ink">
+        <svg class="w-8 h-8" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path d="M8 31V9l24 22V9" stroke="#1769E8" stroke-width="3.2" stroke-linecap="square" />
+          <path d="M8 9c8-5 19-4 24 2" stroke="#101828" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span>NeuSolver</span>
+        <span class="font-mono text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-brand border border-blue-200">v0.7.1</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-7 text-[13px] font-semibold text-slate-600">
+        <a href="#platform" class="hover:text-brand transition-colors">Platform</a>
+        <a href="#architecture" class="hover:text-brand transition-colors">Architecture</a>
+        <a href="#lab" class="hover:text-brand transition-colors">Route Lab</a>
+        <a href="#evidence" class="hover:text-brand transition-colors">Evidence</a>
+        <a href="#api" class="hover:text-brand transition-colors">API</a>
+        <a href="#roadmap" class="hover:text-brand transition-colors">Roadmap</a>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <button id="openPilotTop" type="button" class="px-4 py-2 rounded-lg bg-brand hover:bg-brandHover text-white text-xs sm:text-[13px] font-semibold transition-all shadow-sm">
+          Discuss a pilot &#8599;
+        </button>
+        <button id="mobileMenuBtn" type="button" aria-label="Toggle menu" class="md:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobileMenu" class="hidden md:hidden bg-white border-b border-slate-200 px-5 py-4 space-y-2.5 text-sm font-semibold text-slate-700 shadow-lg">
+      <a href="#platform" class="block py-1 hover:text-brand">Platform</a>
+      <a href="#architecture" class="block py-1 hover:text-brand">Architecture</a>
+      <a href="#lab" class="block py-1 hover:text-brand">Route Lab</a>
+      <a href="#evidence" class="block py-1 hover:text-brand">Evidence</a>
+      <a href="#api" class="block py-1 hover:text-brand">API</a>
+      <a href="#roadmap" class="block py-1 hover:text-brand">Roadmap</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section (Light B2B Aesthetic from index(6).html) -->
+    <section class="relative bg-white overflow-hidden py-16 sm:py-24 border-b border-slate-200/70">
+      <div class="absolute inset-y-0 right-0 w-full lg:w-1/2 hero-grid-bg pointer-events-none opacity-80"></div>
+      <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <div class="lg:col-span-7">
+          <div class="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-brand">
+            Neural-Symbolic Optimization Technologies &middot; v0.7.1
+          </div>
+          <h1 class="mt-4 text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-ink leading-[1.06]">
+            Complex decisions.<br />
+            <span class="text-brand">Clearer solutions.</span>
+          </h1>
+          <p class="mt-5 text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
+            NeuSolver turns difficult operational constraints into practical, auditable decisions—combining a compiled C++20 kernel, calibrated PyTorch GNN edge scoring, Contextual Bandit operator control, and exact HiGHS Set-Partitioning for electric fleets.
+          </p>
+          <div class="mt-7 flex flex-wrap gap-3">
+            <a href="#lab" class="px-5 py-3 rounded-lg bg-brand hover:bg-brandHover text-white text-sm font-semibold transition-all shadow-sm">
+              Launch Interactive Lab &rarr;
+            </a>
+            <a href="#evidence" class="px-5 py-3 rounded-lg bg-white border border-slate-300 hover:border-brand hover:text-brand text-ink text-sm font-semibold transition-all">
+              Review the evidence
+            </a>
+          </div>
+          <div class="mt-7 flex flex-wrap gap-x-6 gap-y-2 font-mono text-[11px] text-slate-500">
+            <span><b class="text-emerald-600 mr-1.5">&#10003;</b>Constraint-first design</span>
+            <span><b class="text-emerald-600 mr-1.5">&#10003;</b>Auditable outputs (38/38 tests)</span>
+            <span><b class="text-emerald-600 mr-1.5">&#10003;</b>Safe physics fallback</span>
+          </div>
+        </div>
+
+        <!-- Orbit Visual -->
+        <div class="lg:col-span-5 flex items-center justify-center">
+          <div class="relative w-[300px] sm:w-[390px] aspect-square flex items-center justify-center">
+            <div class="absolute inset-0 orbit-ring bg-[radial-gradient(circle,rgba(23,105,232,0.08),transparent_65%)]"></div>
+            <div class="absolute inset-[13%] orbit-ring"></div>
+            <div class="absolute inset-[27%] orbit-ring"></div>
+
+            <div class="relative z-10 w-24 h-24 sm:w-32 sm:h-32 rounded-3xl bg-ink shadow-2xl shadow-blue-950/25 flex items-center justify-center">
+              <svg class="w-12 h-12 sm:w-16 sm:h-16" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+                <path d="M18 77V23L82 77V23" stroke="white" stroke-width="7" stroke-linecap="square" />
+                <path d="M18 23C38 9 68 14 82 31" stroke="#6CA4FF" stroke-width="4.5" stroke-linecap="round" />
+              </svg>
+            </div>
+
+            <div class="absolute top-[5%] left-[2%] sm:left-[6%] bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-md text-[11px] font-bold text-ink">
+              <span class="inline-block w-2 h-2 rounded-full bg-brand mr-1.5"></span>Mathematical models
+              <span class="block font-mono text-[9px] font-normal text-slate-400 mt-0.5">CORE ENGINE</span>
+            </div>
+            <div class="absolute top-[39%] right-[-2%] sm:right-[-4%] bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-md text-[11px] font-bold text-ink">
+              <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>Search intelligence
+              <span class="block font-mono text-[9px] font-normal text-slate-400 mt-0.5">GNN + BANDIT</span>
+            </div>
+            <div class="absolute bottom-[7%] left-[8%] bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-md text-[11px] font-bold text-ink">
+              <span class="inline-block w-2 h-2 rounded-full bg-brand mr-1.5"></span>Operational constraints
+              <span class="block font-mono text-[9px] font-normal text-slate-400 mt-0.5">C++20 REFs</span>
+            </div>
+            <div class="absolute bottom-[10%] right-[4%] bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-md text-[11px] font-bold text-ink">
+              <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>Verified outputs
+              <span class="block font-mono text-[9px] font-normal text-slate-400 mt-0.5">AUDIT LAYER</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Platform Cards -->
+    <section id="platform" class="py-16 sm:py-24">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-2xl mb-12">
+          <div class="font-mono text-[11px] uppercase tracking-[0.14em] text-brand">One platform. Specialized engines.</div>
+          <h2 class="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">Optimization infrastructure for the real world.</h2>
+          <p class="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">Our architecture separates reusable mathematical capabilities from domain-specific optimization—a focused first product today, with a foundation designed to expand responsibly.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <article class="bg-white border border-slate-200 rounded-2xl p-7 hover:border-blue-300 hover:shadow-lg hover:-translate-y-0.5 transition-all">
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-brand flex items-center justify-center mb-6">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h5M8 17h8"/></svg>
+            </div>
+            <h3 class="text-xl font-bold text-ink">NeuSolver Core</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">A unified modeling facade for linear and mixed-integer optimization connected to SciPy/HiGHS and Branch-and-Cut through a clean Python interface.</p>
+            <span class="block mt-6 font-mono text-[10px] tracking-wider text-brand">MATHEMATICAL FOUNDATION</span>
+          </article>
+
+          <article class="bg-white border border-slate-200 rounded-2xl p-7 hover:border-blue-300 hover:shadow-lg hover:-translate-y-0.5 transition-all">
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-6">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4v4m0 8v4M4 12h4m8 0h4M9 9l6 6m0-6-6 6"/></svg>
+            </div>
+            <h3 class="text-xl font-bold text-ink">NeuSolver Intelligence</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Edge-conditioned PyTorch GNN scoring (<code class="font-mono text-xs bg-slate-100 px-1 rounded">744.8 KB</code>) and Contextual Bandit priors with safe <code class="font-mono text-xs bg-slate-100 px-1 rounded">weights_only=True</code> loading and deterministic fallback.</p>
+            <span class="block mt-6 font-mono text-[10px] tracking-wider text-emerald-600">RESEARCH &amp; LEARNING</span>
+          </article>
+
+          <article class="bg-white border border-slate-200 rounded-2xl p-7 hover:border-blue-300 hover:shadow-lg hover:-translate-y-0.5 transition-all">
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-brand flex items-center justify-center mb-6">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17h18M5 17l1-7h12l1 7M8 10l2-5h4l2 5M8 17v3m8-3v3"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg>
+            </div>
+            <h3 class="text-xl font-bold text-ink">NOVA Route</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Electric vehicle routing with time windows, vehicle capacity, nonlinear CC-CV charging, C++20 local search, and independent feasibility auditing.</p>
+            <span class="block mt-6 font-mono text-[10px] tracking-wider text-brand">EV FLEET OPTIMIZATION</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dark Interactive 5-Stage Architecture -->
+    <section id="architecture" class="py-16 sm:py-24 bg-ink text-white">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-2xl mb-10">
+          <div class="font-mono text-[11px] uppercase tracking-[0.14em] text-blue-300">System architecture</div>
+          <h2 class="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight">Built in layers. Measured at every step.</h2>
+          <p class="mt-3 text-sm sm:text-base text-slate-300 leading-relaxed">Select any stage to inspect its exact module path, runtime behavior, and hardening guarantees inside NeuSolver v0.7.1.</p>
+        </div>
+
+        <div id="stageButtons" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+        <div id="stageDetail" class="mt-5 rounded-2xl bg-ink2 border border-slate-700/80 p-6 sm:p-8"></div>
+      </div>
+    </section>
+
+    <!-- Dark Interactive Route Lab (Real evrptw_demo.json Canvas) -->
+    <section id="lab" class="py-16 sm:py-24 bg-[#0b1220] text-white border-t border-slate-800/80">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-8">
+          <div class="max-w-2xl">
+            <div class="font-mono text-[11px] uppercase tracking-[0.14em] text-emerald-300">Interactive route lab</div>
+            <h2 class="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight">EVRPTW-NL Route &amp; GNN Guidance Lab</h2>
+            <p class="mt-2 text-sm text-slate-300 leading-relaxed">Explore the real <code class="font-mono text-blue-200 bg-slate-800 px-1.5 py-0.5 rounded">examples/evrptw_demo.json</code> instance (<span class="font-mono text-slate-200">road_factor = 1.15</span>). Adjust <code class="font-mono">neural_weight</code>, switch backends, toggle layers, or click any node to inspect its physical constraints.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="replayBtn" type="button" class="px-4 py-2 rounded-lg bg-blue-500/20 text-blue-200 border border-blue-400/40 text-sm font-medium hover:bg-blue-500/30 transition-colors">Replay Solve</button>
+            <button id="resetLabBtn" type="button" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-200 border border-slate-700 text-sm font-medium hover:border-slate-500 transition-colors">Reset Defaults</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 space-y-4">
+            <div class="rounded-2xl bg-ink2 border border-slate-700/70 p-5 space-y-5">
+              <div>
+                <div class="flex justify-between font-mono text-xs text-slate-300 mb-2">
+                  <label for="neuralWeightSlider">neural_weight</label>
+                  <span id="neuralWeightVal" class="text-blue-300 font-semibold">0.45</span>
+                </div>
+                <input id="neuralWeightSlider" type="range" min="0" max="1" step="0.05" value="0.45" class="w-full" />
+                <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+                  <span>0.00 Physics</span>
+                  <span>1.00 GNN</span>
+                </div>
+              </div>
+
+              <div>
+                <label for="scorerModeSelect" class="block font-mono text-xs text-slate-300 mb-2">gnn_backend</label>
+                <select id="scorerModeSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-sm text-slate-100 px-3 py-2 focus:outline-none focus:border-blue-400">
+                  <option value="physics-gnn">physics-gnn (Safe Fallback)</option>
+                  <option value="torch-gnn">torch-gnn (Calibrated Blend)</option>
+                </select>
+              </div>
+
+              <div class="space-y-2.5 pt-3 border-t border-slate-800 text-sm text-slate-200">
+                <div class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Overlay layers</div>
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span>EV-1 Route (East Cluster)</span>
+                  <input id="toggleEv1" type="checkbox" checked class="w-4 h-4 accent-sky-400" />
+                </label>
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span>EV-2 Route (West Cluster)</span>
+                  <input id="toggleEv2" type="checkbox" checked class="w-4 h-4 accent-emerald-400" />
+                </label>
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span>GNN Edge Probability Heatmap</span>
+                  <input id="toggleHeatmap" type="checkbox" checked class="w-4 h-4 accent-blue-400" />
+                </label>
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span>Charging Stations (S1–S3)</span>
+                  <input id="toggleStations" type="checkbox" checked class="w-4 h-4 accent-amber-400" />
+                </label>
+              </div>
+            </div>
+
+            <div class="rounded-2xl bg-ink2 border border-slate-700/70 p-4 grid grid-cols-2 gap-3">
+              <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800">
+                <div class="font-mono text-[10px] text-slate-400">OBJECTIVE</div>
+                <div id="labObjective" class="text-lg font-bold text-white mt-0.5">84.463</div>
+              </div>
+              <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800">
+                <div class="font-mono text-[10px] text-slate-400">DISTANCE</div>
+                <div id="labDistEnergy" class="text-lg font-bold text-sky-300 mt-0.5">54.46 km</div>
+              </div>
+              <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800">
+                <div class="font-mono text-[10px] text-slate-400">BACKEND</div>
+                <div id="labBackend" class="text-xs font-mono font-semibold text-emerald-300 mt-1.5">physics-gnn</div>
+              </div>
+              <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800">
+                <div class="font-mono text-[10px] text-slate-400">AUDIT</div>
+                <div id="labAudit" class="text-xs font-mono font-semibold text-emerald-400 mt-1.5">feasible: true</div>
+              </div>
+            </div>
+
+            <div id="nodeInspector" class="rounded-2xl bg-ink2 border border-slate-700/70 p-4"></div>
+          </div>
+
+          <div class="lg:col-span-8 rounded-2xl bg-ink2 border border-slate-700/70 p-4 sm:p-5 flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800 text-xs text-slate-300">
+              <div class="flex flex-wrap items-center gap-4">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-white"></span>Depot</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>EV-1 Customer</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>EV-2 Customer</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Charging Station</span>
+              </div>
+              <span id="labReplayStatus" class="font-mono text-sky-300">Ready &middot; 6 customers served</span>
+            </div>
+            <div class="relative w-full h-[360px] sm:h-[440px] rounded-xl overflow-hidden bg-[#070b12] border border-slate-800">
+              <canvas id="routeCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+            </div>
+            <p class="mt-3 text-[11px] text-slate-400">
+              Concept preview: runs client-side on the embedded <code class="font-mono">evrptw_demo.json</code> snapshot and does not connect to a live backend server.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Engineering Evidence (Light Mode + Honest Claims + Chart.js) -->
+    <section id="evidence" class="py-16 sm:py-24 bg-white border-t border-slate-200/70">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-2xl mb-10">
+          <div class="font-mono text-[11px] uppercase tracking-[0.14em] text-brand">Engineering evidence</div>
+          <h2 class="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">Show the measurements. Keep the claims honest.</h2>
+          <p class="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">Direct benchmark measurements recorded during NeuSolver audits. These are project-reported experiments, not independent third-party certification. The EVRP solver is heuristic and does not prove global optimality.</p>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-sm mb-8">
+          <div class="p-6 border-b lg:border-b-0 border-r border-slate-200">
+            <div class="text-2xl sm:text-3xl font-extrabold text-ink">16.5&times;</div>
+            <div class="text-xs text-slate-500 mt-1.5">C++20 speedup<br />500 &times; 500 distance matrix</div>
+            <div class="font-mono text-[9px] text-slate-400 mt-2">CPP20-CTYPES</div>
+          </div>
+          <div class="p-6 border-b lg:border-b-0 lg:border-r border-slate-200">
+            <div class="text-2xl sm:text-3xl font-extrabold text-ink">38 / 38</div>
+            <div class="text-xs text-slate-500 mt-1.5">Automated tests passing<br />in v0.7.1 release suite</div>
+            <div class="font-mono text-[9px] text-slate-400 mt-2">0 FAILURES</div>
+          </div>
+          <div class="p-6 border-r border-slate-200">
+            <div class="text-2xl sm:text-3xl font-extrabold text-ink">84.463</div>
+            <div class="text-xs text-slate-500 mt-1.5">Demo objective (km eq.)<br />54.46 km &middot; 2 EVs</div>
+            <div class="font-mono text-[9px] text-slate-400 mt-2">EVRPTW_DEMO.JSON</div>
+          </div>
+          <div class="p-6">
+            <div class="text-2xl sm:text-3xl font-extrabold text-ink">20 Pairs</div>
+            <div class="text-xs text-slate-500 mt-1.5">Learned operator priors<br />opt-in via use_priors</div>
+            <div class="font-mono text-[9px] text-slate-400 mt-2">BANDIT_PRIORS.JSON</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <div class="bg-paper border border-slate-200 rounded-2xl p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 id="benchChartTitle" class="text-base font-bold text-ink">Synthetic 150-Customer Cost Evolution</h3>
+                <p class="text-xs text-slate-500">Lower cost is better (15-iteration benchmark)</p>
+              </div>
+              <div class="inline-flex rounded-lg bg-white p-1 border border-slate-200 text-xs">
+                <button id="chartModeCost" type="button" class="px-3 py-1 rounded-md bg-blue-50 text-brand font-semibold">150c Cost</button>
+                <button id="chartModeSpeed" type="button" class="px-3 py-1 rounded-md text-slate-500 hover:text-ink">C++20 Speedup</button>
+              </div>
+            </div>
+            <div class="relative h-72 w-full">
+              <canvas id="benchChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-paper border border-slate-200 rounded-2xl p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-ink">Top 8 Operator-Pair Priors</h3>
+                <p class="text-xs text-slate-500">Source: <code class="font-mono">bandit_priors.json</code></p>
+              </div>
+              <div class="inline-flex rounded-lg bg-white p-1 border border-slate-200 text-xs">
+                <button id="banditModeWeight" type="button" class="px-3 py-1 rounded-md bg-emerald-50 text-emerald-700 font-semibold">Weight</button>
+                <button id="banditModeEff" type="button" class="px-3 py-1 rounded-md text-slate-500 hover:text-ink">Efficiency</button>
+              </div>
+            </div>
+            <div class="relative h-72 w-full">
+              <canvas id="banditChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-2xl bg-white shadow-sm">
+          <table class="w-full text-sm text-left min-w-[600px]">
+            <thead class="bg-paper text-[10px] font-mono uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="px-6 py-3.5">Instance (CVRPTW, v0.6.0 run)</th>
+                <th class="px-6 py-3.5">NeuSolver Cost</th>
+                <th class="px-6 py-3.5">OR-Tools 9.14.6206</th>
+                <th class="px-6 py-3.5">Gap</th>
+                <th class="px-6 py-3.5">Runtime (NS vs ORT)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/70 text-ink">
+              <tr class="hover:bg-slate-50/70">
+                <td class="px-6 py-4 font-semibold">25 Customers</td>
+                <td class="px-6 py-4 font-mono">362.71</td>
+                <td class="px-6 py-4 font-mono">362.71</td>
+                <td class="px-6 py-4 font-mono text-emerald-700 font-semibold">+0.00%</td>
+                <td class="px-6 py-4 font-mono text-slate-600">1.342s vs 2.006s</td>
+              </tr>
+              <tr class="hover:bg-slate-50/70">
+                <td class="px-6 py-4 font-semibold">50 Customers</td>
+                <td class="px-6 py-4 font-mono font-semibold text-emerald-700">588.80</td>
+                <td class="px-6 py-4 font-mono">596.48</td>
+                <td class="px-6 py-4 font-mono text-emerald-700 font-semibold">&minus;1.29%</td>
+                <td class="px-6 py-4 font-mono text-slate-600">2.007s vs 2.002s</td>
+              </tr>
+              <tr class="hover:bg-slate-50/70">
+                <td class="px-6 py-4 font-semibold">100 Customers</td>
+                <td class="px-6 py-4 font-mono">1092.59</td>
+                <td class="px-6 py-4 font-mono">999.31</td>
+                <td class="px-6 py-4 font-mono text-amber-700 font-semibold">+9.33%</td>
+                <td class="px-6 py-4 font-mono text-slate-600">4.159s vs 4.006s</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-3 text-[11px] text-slate-500 leading-relaxed">
+          Interpretation: lower objective is better only when runs share equivalent constraints and objectives. This three-instance sample provides an initial signal—not a general superiority claim.
+        </p>
+      </div>
+    </section>
+
+    <!-- API Explorer & v0.7.1 Hardening -->
+    <section id="api" class="py-16 sm:py-24 bg-paper border-t border-slate-200/70">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div class="lg:col-span-5">
+          <div class="font-mono text-[11px] uppercase tracking-[0.14em] text-brand">v0.7.1 Hardening</div>
+          <h2 class="mt-3 text-3xl font-extrabold tracking-tight text-ink">Engineered for reliability.</h2>
+          <p class="mt-3 text-sm text-slate-600 leading-relaxed">All major audit findings from v0.7.0 were fixed directly in source code before releasing v0.7.1.</p>
+          <div class="mt-6 space-y-3">
+            <div class="bg-white border border-slate-200 rounded-xl p-4">
+              <div class="text-sm font-bold text-ink">No Global Monkey-Patching</div>
+              <p class="text-xs text-slate-600 mt-1">Explicit <code class="font-mono">use_priors</code> and <code class="font-mono">priors_path</code> arguments in <code class="font-mono">ContextualBanditController</code>.</p>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-xl p-4">
+              <div class="text-sm font-bold text-ink">Safe PyTorch Loading (<code class="font-mono text-brand">weights_only=True</code>)</div>
+              <p class="text-xs text-slate-600 mt-1">Prevents unsafe pickle execution and gracefully falls back to <code class="font-mono">physics-gnn</code> when Torch is missing.</p>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-xl p-4">
+              <div class="text-sm font-bold text-ink">True Auditor Reporting (<code class="font-mono text-emerald-700">audit.feasible</code>)</div>
+              <p class="text-xs text-slate-600 mt-1">Removed the silent <code class="font-mono">getattr(..., True)</code> mask; API returns real feasibility and violations.</p>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-xl p-4">
+              <div class="text-sm font-bold text-ink">Unified Server &amp; Version 0.7.1</div>
+              <p class="text-xs text-slate-600 mt-1">Consolidated endpoints inside <code class="font-mono">src/neusolver/api/server.py</code> with a clean root <code class="font-mono">api_server.py</code> shim.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7">
+          <div class="rounded-2xl overflow-hidden bg-ink border border-slate-800 shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-ink2 border-b border-slate-800">
+              <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+                <button type="button" data-endpoint="health" class="api-tab px-3 py-1.5 rounded-lg bg-blue-500/20 text-blue-200 border border-blue-400/40">GET /health</button>
+                <button type="button" data-endpoint="demo" class="api-tab px-3 py-1.5 rounded-lg text-slate-400 hover:text-white border border-transparent">GET /v1/demo</button>
+                <button type="button" data-endpoint="solve" class="api-tab px-3 py-1.5 rounded-lg text-slate-400 hover:text-white border border-transparent">POST /v1/solve_evrp</button>
+                <button type="button" data-endpoint="stream" class="api-tab px-3 py-1.5 rounded-lg text-slate-400 hover:text-white border border-transparent">SSE /stream</button>
+              </div>
+              <button id="copyApiBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition-colors">Copy</button>
+            </div>
+            <div class="p-5">
+              <div id="apiDesc" class="text-xs text-slate-400 mb-3"></div>
+              <pre id="apiCode" class="font-mono text-xs sm:text-[13px] text-sky-100 leading-relaxed overflow-x-auto"></pre>
+            </div>
+          </div>
+          <div class="mt-4 bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <code class="text-xs font-mono text-ink">uvicorn neusolver.api.server:app --host 0.0.0.0 --port 8000</code>
+            <button id="copyCmdBtn" type="button" class="px-3 py-1.5 rounded-lg bg-blue-50 text-brand border border-blue-200 text-xs font-semibold hover:bg-blue-100 transition-colors">Copy Command</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Roadmap -->
+    <section id="roadmap" class="py-16 sm:py-24 bg-white border-t border-slate-200/70">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-2xl mb-10">
+          <div class="font-mono text-[11px] uppercase tracking-[0.14em] text-brand">A disciplined path to deployment</div>
+          <h2 class="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">Research rigor before scale.</h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <article class="border-t-2 border-brand pt-5">
+            <b class="font-mono text-[11px] text-brand">01 / VALIDATE</b>
+            <h3 class="mt-3 text-lg font-bold text-ink">GPU Ablation &amp; Coverage</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Run live PyTorch GNN vs physics-GNN ablations on Schneider benchmarks (`c101_21`, `r101_21`, `synthetic_150c`) and publish full CSV reports.</p>
+          </article>
+          <article class="border-t-2 border-brand pt-5">
+            <b class="font-mono text-[11px] text-brand">02 / INTEGRATE</b>
+            <h3 class="mt-3 text-lg font-bold text-ink">Modeling &amp; Adapters</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Migrate checkpoints to `safetensors`, add richer solver adapters, and expand reproducible model validation.</p>
+          </article>
+          <article class="border-t-2 border-brand pt-5">
+            <b class="font-mono text-[11px] text-brand">03 / PILOT</b>
+            <h3 class="mt-3 text-lg font-bold text-ink">Enterprise Readiness</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Add operational monitoring, rate limits, tenant isolation, SDK docs, and a measured pilot against a real fleet workflow.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pilot CTA -->
+    <section class="py-16 bg-[#edf4ff] border-t border-blue-100">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div>
+          <div class="font-mono text-[11px] uppercase tracking-[0.14em] text-brand">Start with a real problem</div>
+          <h2 class="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">Let's make your constraints solvable.</h2>
+          <p class="mt-2 text-sm text-slate-600 max-w-xl">Tell us about your routing, scheduling, or mixed-integer optimization challenge to scope a technical evaluation around your data.</p>
+        </div>
+        <button id="openPilotBottom" type="button" class="px-6 py-3.5 rounded-lg bg-brand hover:bg-brandHover text-white text-sm font-semibold shadow-md transition-all shrink-0">
+          Discuss a technical pilot &#8599;
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-ink text-white py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-8 border-b border-slate-800">
+        <div>
+          <div class="flex items-center gap-2 font-extrabold text-lg">
+            <svg class="w-7 h-7" viewBox="0 0 40 40" fill="none"><path d="M8 31V9l24 22V9" stroke="#6CA4FF" stroke-width="3.2"/><path d="M8 9c8-5 19-4 24 2" stroke="white" stroke-width="1.8"/></svg>
+            NeuSolver <span class="font-mono text-[11px] font-normal text-blue-300">v0.7.1</span>
+          </div>
+          <p class="mt-2 text-xs text-slate-400">Neural-Symbolic Optimization Technologies. Solve Smarter. Move Further.</p>
+        </div>
+        <div class="flex flex-wrap gap-5 text-xs text-slate-300">
+          <a href="#platform" class="hover:text-white">Platform</a>
+          <a href="#architecture" class="hover:text-white">Architecture</a>
+          <a href="#lab" class="hover:text-white">Route Lab</a>
+          <a href="#evidence" class="hover:text-white">Evidence</a>
+          <a href="#api" class="hover:text-white">API</a>
+        </div>
+      </div>
+      <div class="pt-6 flex flex-col sm:flex-row justify-between gap-2 font-mono text-[10px] text-slate-500">
+        <span>&copy; 2026 NeuSolver. All rights reserved.</span>
+        <span>BUILT AROUND EVIDENCE &middot; DESIGNED FOR DECISIONS</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Pilot Modal -->
+  <div id="pilotModal" role="dialog" aria-modal="true" aria-labelledby="pilotModalTitle" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-md w-full shadow-2xl relative">
+      <button id="closePilotModal" type="button" aria-label="Close modal" class="absolute top-4 right-4 text-slate-400 hover:text-ink text-2xl leading-none">&times;</button>
+      <div class="font-mono text-[10px] uppercase tracking-[0.14em] text-brand">Technical conversation</div>
+      <h3 id="pilotModalTitle" class="mt-1 text-2xl font-bold text-ink">Discuss an optimization pilot</h3>
+      <p class="mt-2 text-xs text-slate-500 leading-relaxed">No backend form is configured in this static site. Submitting opens your email client with a prepared draft (update <code class="font-mono">CONTACT_EMAIL</code> in source before publishing).</p>
+      <form id="pilotForm" class="mt-5 space-y-3">
+        <div>
+          <label for="pilotName" class="block font-mono text-[10px] text-slate-600 mb-1">YOUR NAME</label>
+          <input id="pilotName" required placeholder="Name" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand" />
+        </div>
+        <div>
+          <label for="pilotEmail" class="block font-mono text-[10px] text-slate-600 mb-1">WORK EMAIL</label>
+          <input id="pilotEmail" type="email" required placeholder="you@company.com" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand" />
+        </div>
+        <div>
+          <label for="pilotChallenge" class="block font-mono text-[10px] text-slate-600 mb-1">WHAT ARE YOU OPTIMIZING?</label>
+          <textarea id="pilotChallenge" required rows="3" placeholder="Short description of constraints and goals" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="cancelPilotBtn" type="button" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-brand hover:bg-brandHover text-white text-sm font-semibold">Prepare email &#8599;</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-ink text-white text-xs font-medium shadow-xl opacity-0 pointer-events-none transition-opacity"></div>
+
+  <script>
+    const CONTACT_EMAIL = ''; // Configure official company email before publishing
+
+    const DEMO_INSTANCE = {
+      road_factor: 1.15,
+      depot: { id: 'DEPOT', x: 0, y: 0, kind: 'depot' },
+      customers: [
+        { id: 'C1', x: 5, y: 2, demand: 2, ready_time: 0, due_time: 180, service_minutes: 8, route: 'EV-1', kind: 'customer' },
+        { id: 'C2', x: 8, y: 3, demand: 2, ready_time: 15, due_time: 220, service_minutes: 8, route: 'EV-1', kind: 'customer' },
+        { id: 'C3', x: 4, y: 7, demand: 1, ready_time: 0, due_time: 240, service_minutes: 6, route: 'EV-1', kind: 'customer' },
+        { id: 'C4', x: -3, y: 6, demand: 2, ready_time: 30, due_time: 260, service_minutes: 7, route: 'EV-2', kind: 'customer' },
+        { id: 'C5', x: -7, y: 2, demand: 1, ready_time: 0, due_time: 240, service_minutes: 5, route: 'EV-2', kind: 'customer' },
+        { id: 'C6', x: -5, y: -4, demand: 2, ready_time: 0, due_time: 280, service_minutes: 8, route: 'EV-2', kind: 'customer' },
+      ],
+      stations: [
+        { id: 'S1', x: 3, y: 4, charging_power_kw: 60, kind: 'station' },
+        { id: 'S2', x: -4, y: 1, charging_power_kw: 50, kind: 'station' },
+        { id: 'S3', x: 1, y: -3, charging_power_kw: 100, kind: 'station' },
+      ],
+      vehicles: {
+        'EV-1': { fixed_cost_km: 15 },
+        'EV-2': { fixed_cost_km: 15 },
+      },
+      routes: {
+        'EV-1': ['DEPOT', 'C1', 'C2', 'C3', 'DEPOT'],
+        'EV-2': ['DEPOT', 'C4', 'C5', 'C6', 'DEPOT'],
+      },
+    };
+
+    const STAGES = [
+      { id: 'poly', num: '01', title: 'Polymerase-Log', sub: 'Semiring Transduction', file: 'src/neusolver/core/polymerase.py', summary: 'NaN/Inf-hardened log-semiring pruning over distance, energy, and time-window matrices prior to ALNS search.', bullets: ['Default swarm size: 512.', 'Filters infeasible transitions early.', 'Exports strands/sec and pruning rate telemetry.'] },
+      { id: 'gnn', num: '02', title: 'GNN Edge Scorer', sub: 'PyTorch + Fallback', file: 'src/neusolver/core/neural.py', summary: 'Calibrated message passing (gnn_edge_scorer_v2.pt, 744.8 KB) blended with physics logits at neural_weight = 0.45.', bullets: ['Loads checkpoints with weights_only=True by default.', 'Zeros hard TW-infeasible arcs immediately.', 'Automatic fallback to physics-gnn when Torch is missing.'] },
+      { id: 'cpp', num: '03', title: 'C++20 ALNS + REFs', sub: '16.5× Acceleration', file: 'src/neusolver/verticals/evrp/_fast_kernel.cpp', summary: 'O(1) amortized REFs, CC-CV charging, Or-opt, Swap, and 2-opt* running inside a compiled ctypes kernel.', bullets: ['Adaptive granular neighborhood scaling.', 'Guided Local Search (GLS) penalty updates.', 'Max numerical error <= 5.68e-14 vs Python.'] },
+      { id: 'bandit', num: '04', title: 'Contextual Bandit', sub: 'Explicit Priors', file: 'src/neusolver/learning/nale/weights/bandit_priors.json', summary: 'UCB1 / Thompson / Roulette operator selection across 20 pairs with explicit use_priors opt-in.', bullets: ['Zero global monkey-patching on __init__.', 'Top pair: cluster_route+tw_slack (weight 3.0).', 'Supports pure cold-start ablation runs.'] },
+      { id: 'sp', num: '05', title: 'Set-Partitioning', sub: 'HiGHS MILP + Audit', file: 'src/neusolver/verticals/evrp/solver.py', summary: 'Combines feasible routes via HiGHS Set-Partitioning MILP and verifies every solution with the first-principles auditor.', bullets: ['Subset-dominance route pool pruning.', 'Honest restricted-pool vs global bound reporting.', 'API exposes true audit.feasible and audit.violations.'] },
+    ];
+
+    const BANDIT_PRIORS = [
+      { name: 'cluster_route+tw_slack', weight: 3.0, eff: 25.3848 },
+      { name: 'worst+regret_2', weight: 1.5418, eff: 10.5787 },
+      { name: 'shaw+tw_slack', weight: 1.4639, eff: 9.7872 },
+      { name: 'shaw+regret_2', weight: 1.386, eff: 8.9964 },
+      { name: 'shaw+dynamic_charger', weight: 1.3647, eff: 8.7798 },
+      { name: 'shaw+regret_3', weight: 1.2488, eff: 7.6033 },
+      { name: 'worst+regret_3', weight: 1.1737, eff: 6.8408 },
+      { name: 'cluster_route+regret_2', weight: 1.0833, eff: 5.9233 },
+    ];
+
+    const API_EXAMPLES = {
+      health: { desc: 'Reports version, C++20 backend, PyTorch availability, and honest GNN/Bandit state.', code: `GET /health -> 200 OK\n{\n  "status": "ok",\n  "version": "0.7.1",\n  "accel_backend": "cpp20-ctypes",\n  "torch_available": false,\n  "gnn_weights_available": true,\n  "gnn_trained": false,\n  "gnn_backend": "physics-gnn",\n  "bandit_priors_available": true\n}` },
+      demo: { desc: 'Runs a synthetic Schneider EVRPTW-NL instance and validates it with the auditor.', code: `GET /v1/demo?n_customers=8&iterations=20\n{\n  "status": "FEASIBLE",\n  "vehicles_used": 2,\n  "audit_valid": true,\n  "audit_violations": [],\n  "metadata": {\n    "gnn_backend": "physics-gnn",\n    "bandit_priors_loaded": true\n  }\n}` },
+      solve: { desc: 'Full EVRPTW-NL solve with explicit neural guidance and bandit prior flags.', code: `POST /v1/solve_evrp\n{\n  "problem": { "...": "depot, customers, stations, vehicles" },\n  "iterations": 600,\n  "use_trained_gnn": true,\n  "neural_weight": 0.45,\n  "use_bandit_priors": true,\n  "acceptance": "rrt",\n  "bandit_mode": "ucb1"\n}` },
+      stream: { desc: 'Server-Sent Events streaming anytime incumbent cost and final audited result.', code: `POST /v1/solve_evrp/stream\nAccept: text/event-stream\n\nevent: progress\ndata: {"iteration": 40, "incumbent": 84.463, "gap_pct": 24.91}\n\nevent: result\ndata: {"status": "FEASIBLE", "objective_km_equivalent": 84.463}` },
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.classList.remove('opacity-100'); el.classList.add('opacity-0'); }, 2200);
+    }
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Copied')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('Copied'); } catch (e) { showToast('Copy unavailable'); }
+      document.body.removeChild(ta);
+    }
+
+    // Mobile menu
+    const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    const mobileMenu = document.getElementById('mobileMenu');
+    mobileMenuBtn.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+    mobileMenu.querySelectorAll('a').forEach(a => a.addEventListener('click', () => mobileMenu.classList.add('hidden')));
+
+    // Modal
+    const modal = document.getElementById('pilotModal');
+    function openModal() { modal.classList.remove('hidden'); modal.classList.add('flex'); }
+    function closeModal() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    document.getElementById('openPilotTop').addEventListener('click', openModal);
+    document.getElementById('openPilotBottom').addEventListener('click', openModal);
+    document.getElementById('closePilotModal').addEventListener('click', closeModal);
+    document.getElementById('cancelPilotBtn').addEventListener('click', closeModal);
+    modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+    document.getElementById('pilotForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('pilotName').value.trim();
+      const email = document.getElementById('pilotEmail').value.trim();
+      const ch = document.getElementById('pilotChallenge').value.trim();
+      const subject = encodeURIComponent('NeuSolver technical pilot inquiry');
+      const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nOptimization challenge:\n${ch}`);
+      window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
+      closeModal();
+      showToast('Prepared email draft');
+    });
+
+    // Architecture tabs
+    let activeStage = STAGES[0].id;
+    function renderStages() {
+      const wrap = document.getElementById('stageButtons');
+      wrap.innerHTML = STAGES.map(st => {
+        const active = st.id === activeStage;
+        return `<button type="button" data-stage="${st.id}" class="text-left rounded-xl p-4 border transition-all ${active ? 'bg-[#1a2c46] border-blue-400' : 'bg-ink2 border-slate-700/80 hover:border-slate-500'}">
+          <div class="font-mono text-[11px] ${active ? 'text-blue-300' : 'text-slate-400'}">${st.num}</div>
+          <div class="text-sm font-bold text-white mt-1">${st.title}</div>
+          <div class="text-xs text-slate-400 mt-0.5">${st.sub}</div>
+        </button>`;
+      }).join('');
+      wrap.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { activeStage = b.dataset.stage; renderStages(); }));
+      const st = STAGES.find(s => s.id === activeStage);
+      document.getElementById('stageDetail').innerHTML = `
+        <div class="flex flex-col md:flex-row justify-between gap-6">
+          <div class="max-w-2xl">
+            <div class="font-mono text-xs text-blue-300">STAGE ${st.num} / <span class="text-emerald-300">${st.file}</span></div>
+            <h3 class="mt-2 text-2xl font-bold text-white">${st.title} &mdash; ${st.sub}</h3>
+            <p class="mt-3 text-sm text-slate-300 leading-relaxed">${st.summary}</p>
+          </div>
+          <ul class="md:min-w-[270px] space-y-2 text-xs text-slate-300 bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+            ${st.bullets.map(x => `<li class="flex gap-2"><span class="text-emerald-400">&bull;</span><span>${x}</span></li>`).join('')}
+          </ul>
+        </div>`;
+    }
+    renderStages();
+
+    // Route Lab Canvas
+    const canvas = document.getElementById('routeCanvas');
+    const ctx = canvas.getContext('2d');
+    const allNodes = [DEMO_INSTANCE.depot, ...DEMO_INSTANCE.customers, ...DEMO_INSTANCE.stations];
+    const nodeById = Object.fromEntries(allNodes.map(n => [n.id, n]));
+    let lab = { neuralWeight: 0.45, backend: 'physics-gnn', ev1: true, ev2: true, heatmap: true, stations: true, sel: 'C1', progress: 1.0 };
+    let replayRaf = null;
+    const distRoad = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * DEMO_INSTANCE.road_factor;
+    const routeDist = seq => seq.slice(0, -1).reduce((s, id, i) => s + distRoad(nodeById[id], nodeById[seq[i + 1]]), 0);
+
+    function updateLabUI() {
+      let d = 0, f = 0;
+      if (lab.ev1) { d += routeDist(DEMO_INSTANCE.routes['EV-1']); f += 15; }
+      if (lab.ev2) { d += routeDist(DEMO_INSTANCE.routes['EV-2']); f += 15; }
+      document.getElementById('neuralWeightVal').textContent = lab.neuralWeight.toFixed(2);
+      document.getElementById('labObjective').textContent = (d + f).toFixed(3);
+      document.getElementById('labDistEnergy').textContent = `${d.toFixed(2)} km`;
+      document.getElementById('labBackend').textContent = lab.backend;
+      const served = (lab.ev1 ? 3 : 0) + (lab.ev2 ? 3 : 0);
+      const auditEl = document.getElementById('labAudit');
+      auditEl.textContent = served === 6 ? 'feasible: true' : `partial (${served}/6)`;
+      auditEl.className = `text-xs font-mono font-semibold mt-1.5 ${served === 6 ? 'text-emerald-400' : 'text-amber-300'}`;
+      const n = nodeById[lab.sel];
+      const insp = document.getElementById('nodeInspector');
+      if (n.kind === 'depot') {
+        insp.innerHTML = `<div class="font-mono text-xs text-white mb-1">DEPOT &middot; (${n.x}, ${n.y})</div><div class="text-xs text-slate-300">Fleet: EV-1 &amp; EV-2 (42 kWh battery, 4 kWh reserve)</div>`;
+      } else if (n.kind === 'station') {
+        insp.innerHTML = `<div class="font-mono text-xs text-amber-300 mb-1">STATION ${n.id} &middot; (${n.x}, ${n.y})</div><div class="text-xs text-slate-300 font-mono">Charging Power: ${n.charging_power_kw} kW</div>`;
+      } else {
+        insp.innerHTML = `<div class="flex justify-between font-mono text-xs mb-1"><span class="${n.route === 'EV-1' ? 'text-sky-300' : 'text-emerald-300'}">CUSTOMER ${n.id}</span><span class="text-slate-400">${n.route}</span></div><div class="grid grid-cols-2 gap-1 text-xs font-mono text-slate-300"><span>Coords: (${n.x}, ${n.y})</span><span>Demand: ${n.demand}</span><span>TW: [${n.ready_time}, ${n.due_time}]</span><span>Service: ${n.service_minutes}m</span></div>`;
+      }
+    }
+    function getT() {
+      const r = canvas.getBoundingClientRect();
+      const pad = 44, minX = -9, maxX = 10, minY = -6, maxY = 9;
+      const sc = Math.min((r.width - pad * 2) / (maxX - minX), (r.height - pad * 2) / (maxY - minY));
+      return { w: r.width, h: r.height, toX: x => (r.width - (maxX - minX) * sc) / 2 + (x - minX) * sc, toY: y => (r.height - (maxY - minY) * sc) / 2 + (maxY - y) * sc };
+    }
+    function drawRoute(seq, color, t) {
+      const segs = seq.length - 1, active = lab.progress * segs;
+      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.shadowColor = color; ctx.shadowBlur = 10; ctx.beginPath();
+      for (let i = 0; i < segs; i++) {
+        const a = nodeById[seq[i]], b = nodeById[seq[i + 1]];
+        const x1 = t.toX(a.x), y1 = t.toY(a.y), x2 = t.toX(b.x), y2 = t.toY(b.y);
+        if (i === 0) ctx.moveTo(x1, y1);
+        if (i + 1 <= active) ctx.lineTo(x2, y2);
+        else if (i < active) { const f = active - i; ctx.lineTo(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f); break; }
+      }
+      ctx.stroke(); ctx.restore();
+    }
+    function drawCanvas() {
+      const dpr = window.devicePixelRatio || 1, r = canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const t = getT(); ctx.clearRect(0, 0, t.w, t.h);
+      ctx.strokeStyle = 'rgba(148,163,184,0.08)'; ctx.lineWidth = 1;
+      for (let x = -8; x <= 10; x += 2) { const px = t.toX(x); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, t.h); ctx.stroke(); }
+      for (let y = -6; y <= 8; y += 2) { const py = t.toY(y); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(t.w, py); ctx.stroke(); }
+      if (lab.heatmap) {
+        const wf = lab.backend === 'torch-gnn' ? 0.35 + lab.neuralWeight * 0.65 : 0.2 + lab.neuralWeight * 0.35;
+        const pts = [DEMO_INSTANCE.depot, ...DEMO_INSTANCE.customers];
+        ctx.setLineDash([4, 5]);
+        for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+          const p = Math.exp(-distRoad(pts[i], pts[j]) / 7.5);
+          if (p > 0.22) {
+            ctx.strokeStyle = lab.backend === 'torch-gnn' ? `rgba(56,189,248,${(p * 0.34 * wf).toFixed(3)})` : `rgba(148,163,184,${(p * 0.24 * wf).toFixed(3)})`;
+            ctx.beginPath(); ctx.moveTo(t.toX(pts[i].x), t.toY(pts[i].y)); ctx.lineTo(t.toX(pts[j].x), t.toY(pts[j].y)); ctx.stroke();
+          }
+        }
+        ctx.setLineDash([]);
+      }
+      if (lab.ev1) drawRoute(DEMO_INSTANCE.routes['EV-1'], '#38bdf8', t);
+      if (lab.ev2) drawRoute(DEMO_INSTANCE.routes['EV-2'], '#34d399', t);
+      allNodes.forEach(n => {
+        if (n.kind === 'station' && !lab.stations) return;
+        const px = t.toX(n.x), py = t.toY(n.y);
+        if (n.id === lab.sel) { ctx.beginPath(); ctx.arc(px, py, 15, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+        if (n.kind === 'depot') { ctx.fillStyle = '#fff'; ctx.fillRect(px - 8, py - 8, 16, 16); }
+        else if (n.kind === 'station') { ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fillStyle = '#fbbf24'; ctx.fill(); }
+        else { ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fillStyle = n.route === 'EV-1' ? '#38bdf8' : '#34d399'; ctx.fill(); }
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '600 11px DM Mono, monospace'; ctx.textAlign = 'center'; ctx.fillText(n.id, px, py - 13);
+      });
+    }
+    canvas.addEventListener('click', e => {
+      const r = canvas.getBoundingClientRect(), t = getT();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      let hit = null, bd = 22;
+      allNodes.forEach(n => { if (n.kind === 'station' && !lab.stations) return; const d = Math.hypot(mx - t.toX(n.x), my - t.toY(n.y)); if (d < bd) { bd = d; hit = n; } });
+      if (hit) { lab.sel = hit.id; updateLabUI(); drawCanvas(); }
+    });
+    document.getElementById('neuralWeightSlider').addEventListener('input', e => { lab.neuralWeight = +e.target.value; updateLabUI(); drawCanvas(); });
+    document.getElementById('scorerModeSelect').addEventListener('change', e => { lab.backend = e.target.value; updateLabUI(); drawCanvas(); });
+    document.getElementById('toggleEv1').addEventListener('change', e => { lab.ev1 = e.target.checked; updateLabUI(); drawCanvas(); });
+    document.getElementById('toggleEv2').addEventListener('change', e => { lab.ev2 = e.target.checked; updateLabUI(); drawCanvas(); });
+    document.getElementById('toggleHeatmap').addEventListener('change', e => { lab.heatmap = e.target.checked; drawCanvas(); });
+    document.getElementById('toggleStations').addEventListener('change', e => { lab.stations = e.target.checked; drawCanvas(); });
+    document.getElementById('replayBtn').addEventListener('click', () => {
+      if (replayRaf) cancelAnimationFrame(replayRaf);
+      lab.progress = 0; const st = performance.now();
+      document.getElementById('labReplayStatus').textContent = 'Replaying ALNS construction...';
+      const step = now => {
+        lab.progress = Math.min((now - st) / 1100, 1); drawCanvas();
+        if (lab.progress < 1) replayRaf = requestAnimationFrame(step);
+        else { replayRaf = null; document.getElementById('labReplayStatus').textContent = 'Ready · 6 customers served'; }
+      };
+      replayRaf = requestAnimationFrame(step);
+    });
+    document.getElementById('resetLabBtn').addEventListener('click', () => {
+      lab = { neuralWeight: 0.45, backend: 'physics-gnn', ev1: true, ev2: true, heatmap: true, stations: true, sel: 'C1', progress: 1.0 };
+      document.getElementById('neuralWeightSlider').value = '0.45';
+      document.getElementById('scorerModeSelect').value = 'physics-gnn';
+      document.getElementById('toggleEv1').checked = true;
+      document.getElementById('toggleEv2').checked = true;
+      document.getElementById('toggleHeatmap').checked = true;
+      document.getElementById('toggleStations').checked = true;
+      updateLabUI(); drawCanvas(); showToast('Lab reset');
+    });
+
+    // Charts
+    let benchChart = null, banditChart = null;
+    function renderBench(mode) {
+      if (benchChart) benchChart.destroy();
+      const c = document.getElementById('benchChart').getContext('2d');
+      document.getElementById('benchChartTitle').textContent = mode === 'cost' ? 'Synthetic 150-Customer Cost Evolution' : 'C++20 Kernel Speedup vs Pure Python';
+      benchChart = new Chart(c, mode === 'cost'
+        ? { type: 'bar', data: { labels: ['v0.5.1 Base', 'v0.5.1 Upg.', 'v0.6.0 Base', 'v0.6.0 Upg.', 'v0.7.1'], datasets: [{ data: [1469.412, 1436.623, 1336.873, 1308.251, 1308.251], backgroundColor: ['#94a3b8', '#64748b', '#3b82f6', '#1769e8', '#15966b'], borderRadius: 7 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 1200 }, x: { grid: { display: false } } } } }
+        : { type: 'line', data: { labels: ['100×100', '250×250', '500×500'], datasets: [{ data: [10.9, 16.2, 16.5], borderColor: '#1769e8', backgroundColor: 'rgba(23,105,232,0.12)', fill: true, tension: 0.3, pointRadius: 5 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 20, ticks: { callback: v => v + '×' } }, x: { grid: { display: false } } } } }
+      );
+    }
+    function renderBandit(mode) {
+      if (banditChart) banditChart.destroy();
+      const c = document.getElementById('banditChart').getContext('2d');
+      banditChart = new Chart(c, {
+        type: 'bar',
+        data: { labels: BANDIT_PRIORS.map(p => p.name), datasets: [{ data: mode === 'weight' ? BANDIT_PRIORS.map(p => p.weight) : BANDIT_PRIORS.map(p => p.eff), backgroundColor: mode === 'weight' ? '#15966b' : '#1769e8', borderRadius: 6 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { display: false }, ticks: { font: { family: 'DM Mono', size: 10 } } } } },
+      });
+    }
+    document.getElementById('chartModeCost').addEventListener('click', () => {
+      document.getElementById('chartModeCost').className = 'px-3 py-1 rounded-md bg-blue-50 text-brand font-semibold';
+      document.getElementById('chartModeSpeed').className = 'px-3 py-1 rounded-md text-slate-500 hover:text-ink';
+      renderBench('cost');
+    });
+    document.getElementById('chartModeSpeed').addEventListener('click', () => {
+      document.getElementById('chartModeSpeed').className = 'px-3 py-1 rounded-md bg-blue-50 text-brand font-semibold';
+      document.getElementById('chartModeCost').className = 'px-3 py-1 rounded-md text-slate-500 hover:text-ink';
+      renderBench('speed');
+    });
+    document.getElementById('banditModeWeight').addEventListener('click', () => {
+      document.getElementById('banditModeWeight').className = 'px-3 py-1 rounded-md bg-emerald-50 text-emerald-700 font-semibold';
+      document.getElementById('banditModeEff').className = 'px-3 py-1 rounded-md text-slate-500 hover:text-ink';
+      renderBandit('weight');
+    });
+    document.getElementById('banditModeEff').addEventListener('click', () => {
+      document.getElementById('banditModeEff').className = 'px-3 py-1 rounded-md bg-emerald-50 text-emerald-700 font-semibold';
+      document.getElementById('banditModeWeight').className = 'px-3 py-1 rounded-md text-slate-500 hover:text-ink';
+      renderBandit('eff');
+    });
+
+    // API tabs
+    let activeApi = 'health';
+    function renderApi() {
+      document.getElementById('apiDesc').textContent = API_EXAMPLES[activeApi].desc;
+      document.getElementById('apiCode').textContent = API_EXAMPLES[activeApi].code;
+      document.querySelectorAll('.api-tab').forEach(b => {
+        b.className = b.dataset.endpoint === activeApi
+          ? 'api-tab px-3 py-1.5 rounded-lg bg-blue-500/20 text-blue-200 border border-blue-400/40'
+          : 'api-tab px-3 py-1.5 rounded-lg text-slate-400 hover:text-white border border-transparent';
+      });
+    }
+    document.querySelectorAll('.api-tab').forEach(b => b.addEventListener('click', () => { activeApi = b.dataset.endpoint; renderApi(); }));
+    document.getElementById('copyApiBtn').addEventListener('click', () => copyText(API_EXAMPLES[activeApi].code));
+    document.getElementById('copyCmdBtn').addEventListener('click', () => copyText('uvicorn neusolver.api.server:app --host 0.0.0.0 --port 8000'));
+
+    window.addEventListener('resize', drawCanvas);
+    window.addEventListener('load', () => { updateLabUI(); drawCanvas(); renderBench('cost'); renderBandit('weight'); renderApi(); });
+  </script>
+</body>
+</html>

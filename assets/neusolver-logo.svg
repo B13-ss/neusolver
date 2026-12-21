@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 220" role="img" aria-labelledby="title desc">
+  <title id="title">NeuSolver</title>
+  <desc id="desc">Minimal geometric N symbol and NeuSolver wordmark in ink and electric blue.</desc>
+  <rect width="900" height="220" fill="#FFFFFF"/>
+  <g transform="translate(24 25)">
+    <path d="M18 150V20h35l91 91V20h36v130h-34L54 57v93z" fill="#101828"/>
+    <path d="M13 166C54 181 111 168 166 112" fill="none" stroke="#1769E8" stroke-width="11" stroke-linecap="round"/>
+    <path d="M128 13C161 -2 190 2 211 15" fill="none" stroke="#1769E8" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <path d="M260 40V180" stroke="#D0D5DD" stroke-width="2"/>
+  <text x="300" y="112" font-family="Inter, Arial, sans-serif" font-size="76" font-weight="700" letter-spacing="-3" fill="#101828">NeuSolver</text>
+  <text x="304" y="155" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="500" letter-spacing="5" fill="#475467">NEURAL-SYMBOLIC OPTIMIZATION</text>
+</svg>

@@ -1,0 +1,4 @@
+op,backend,cpp_ms,python_ms,speedup_x,max_abs_err
+dist_matrix_100x100,cpp20-ctypes,0.36,3.917,10.88,2.84e-14
+dist_matrix_250x250,cpp20-ctypes,1.508,24.377,16.16,2.84e-14
+dist_matrix_500x500,cpp20-ctypes,5.83,96.021,16.47,5.68e-14

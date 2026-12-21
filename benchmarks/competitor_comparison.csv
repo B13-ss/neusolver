@@ -1,0 +1,3 @@
+instance,neusolver_obj,neusolver_veh,neusolver_time_s,neusolver_audit,ortools_obj,ortools_veh,ortools_time_s,gap_vs_ortools_pct
+cvrptw_25c,339.956,4,1.0974,True,339.007,4,2.0285,0.28
+cvrptw_50c,588.931,7,1.8633,True,589.64,7,2.0019,-0.12
