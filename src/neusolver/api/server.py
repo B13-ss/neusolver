@@ -19,6 +19,8 @@ from neusolver import __version__
 from neusolver.core.model import Model
 from neusolver.core.neural import (
     DEFAULT_BANDIT_PRIORS_PATH,
+    DEFAULT_GNN_V2_WEIGHTS_PATH,
+    DEFAULT_GNN_V3_WEIGHTS_PATH,
     DEFAULT_GNN_WEIGHTS_PATH,
     is_torch_available,
     load_default_calibrated_scorer,
@@ -122,6 +124,8 @@ def health():
         "accel_backend": BACKEND_NAME,
         "torch_available": is_torch_available(),
         "gnn_weights_available": DEFAULT_GNN_WEIGHTS_PATH.is_file(),
+        "gnn_v2_weights_available": DEFAULT_GNN_V2_WEIGHTS_PATH.is_file(),
+        "gnn_v3_weights_available": DEFAULT_GNN_V3_WEIGHTS_PATH.is_file(),
         "gnn_trained": bool(getattr(_DEFAULT_SCORER, "trained", False)),
         "gnn_backend": getattr(_DEFAULT_SCORER, "backend", "physics-gnn"),
         "bandit_priors_available": DEFAULT_BANDIT_PRIORS_PATH.is_file(),

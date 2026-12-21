@@ -15,7 +15,7 @@ from neusolver.verticals.evrp.solver import EVRPTWSolver, SolverConfig
 
 
 def test_v06_version_and_cpp_backend():
-    assert __version__ == "0.7.1"
+    assert __version__ == "0.8.0"
     assert BACKEND_NAME in {"cpp20-ctypes", "numba-njit", "numpy"}
 
 

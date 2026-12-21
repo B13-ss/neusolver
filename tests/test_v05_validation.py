@@ -26,20 +26,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version_consistency_everywhere():
-    assert __version__ == "0.7.1"
+    assert __version__ == "0.8.0"
     pyproject_text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_text, re.MULTILINE)
-    assert m and m.group(1) == "0.7.1"
-    assert app.version == "0.7.1"
+    assert m and m.group(1) == "0.8.0"
+    assert app.version == "0.8.0"
     client = TestClient(app)
     h = client.get("/health")
-    assert h.status_code == 200 and h.json()["version"] == "0.7.1"
+    assert h.status_code == 200 and h.json()["version"] == "0.8.0"
     proc = subprocess.run(
         [sys.executable, "-m", "neusolver.verticals.evrp.cli", "--version"],
         capture_output=True, text=True, check=True,
         env={"PYTHONPATH": str(ROOT / "src")},
     )
-    assert "0.7.1" in (proc.stdout + proc.stderr)
+    assert "0.8.0" in (proc.stdout + proc.stderr)
 
 
 def test_codon_encoder_property_fuzz_and_quantization_bounds():

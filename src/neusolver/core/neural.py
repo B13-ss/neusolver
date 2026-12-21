@@ -408,8 +408,14 @@ class NeuralPredictor:
 
 _logger = logging.getLogger(__name__)
 
-DEFAULT_GNN_WEIGHTS_PATH = (
+DEFAULT_GNN_V2_WEIGHTS_PATH = (
     Path(__file__).resolve().parents[1] / "learning" / "nale" / "weights" / "gnn_edge_scorer_v2.pt"
+)
+DEFAULT_GNN_V3_WEIGHTS_PATH = (
+    Path(__file__).resolve().parents[1] / "learning" / "nale" / "weights" / "gnn_edge_scorer_v3_600.pt"
+)
+DEFAULT_GNN_WEIGHTS_PATH = (
+    DEFAULT_GNN_V3_WEIGHTS_PATH if DEFAULT_GNN_V3_WEIGHTS_PATH.is_file() else DEFAULT_GNN_V2_WEIGHTS_PATH
 )
 DEFAULT_BANDIT_PRIORS_PATH = (
     Path(__file__).resolve().parents[1] / "learning" / "nale" / "weights" / "bandit_priors.json"
@@ -465,6 +471,8 @@ class CalibratedTorchEdgeScorer(GNNEdgeScorer):
             ckpt = torch.load(ckpt_file, map_location=self.device, weights_only=False)
 
         cfg = ckpt["config"]
+        self.in_edge_dim = int(cfg["in_edge_dim"])
+        self.feature_names = list(cfg.get("feature_names", []))
         h_dim, n_layers, drop = cfg["hidden_dim"], cfg["num_layers"], cfg["dropout"]
         self.edge_enc = nn.Sequential(
             nn.Linear(cfg["in_edge_dim"], h_dim), nn.LayerNorm(h_dim), nn.GELU()
@@ -512,18 +520,35 @@ class CalibratedTorchEdgeScorer(GNNEdgeScorer):
         self.backend = "torch-gnn"
         self.fallback_reason: str | None = None
 
-    def predict_edge_probabilities(self, problem: Any, evaluator: Any) -> np.ndarray:
+    def predict_edge_probabilities(
+        self,
+        problem: Any,
+        evaluator: Any,
+        terrain_overlay: Any | None = None,
+    ) -> np.ndarray:
         torch = self._torch
         graph = build_spatial_temporal_graph(problem, evaluator)
         n = graph.edge_features.shape[0]
         phys_logits = self.forward_logits(graph)
 
-        u_np, v_np = np.where(~np.eye(n, dtype=bool))
+        blocked_mask = np.eye(n, dtype=bool)
+        if self.in_edge_dim == 10:
+            from neusolver.verticals.evrp.terrain import build_terrain_edge_features
+            edge_feats, node_types, blocked_mask = build_terrain_edge_features(
+                problem, evaluator, overlay=terrain_overlay
+            )
+        else:
+            edge_feats = graph.edge_features
+            node_types = graph.node_types
+
+        u_np, v_np = np.where(~blocked_mask)
+        if len(u_np) == 0:
+            return np.zeros((n, n), dtype=np.float64)
         with torch.no_grad():
             u = torch.tensor(u_np, dtype=torch.long, device=self.device)
             v = torch.tensor(v_np, dtype=torch.long, device=self.device)
             h_edge = self.edge_enc(
-                torch.tensor(graph.edge_features[u_np, v_np], dtype=torch.float32, device=self.device)
+                torch.tensor(edge_feats[u_np, v_np], dtype=torch.float32, device=self.device)
             )
             h_node = torch.zeros((n, h_edge.size(-1)), device=self.device)
             deg = torch.zeros((n, 1), device=self.device)
@@ -554,22 +579,29 @@ class CalibratedTorchEdgeScorer(GNNEdgeScorer):
         phys_std = max(float(phys_logits[mask].std()), 1e-6)
         gnn_aligned = ((gnn_logits - gnn_logits[mask].mean()) / gnn_std) * phys_std + phys_logits[mask].mean()
         blended = (1.0 - self.neural_weight) * phys_logits + self.neural_weight * gnn_aligned
-        blended = np.where((graph.node_types != 1)[None, :], np.maximum(blended, phys_logits), blended)
+        blended = np.where((node_types != 1)[None, :], np.maximum(blended, phys_logits), blended)
         np.fill_diagonal(blended, -30.0)
         probs = _sigmoid(blended)
-        return np.where(graph.edge_features[:, :, 3] <= -1.0 + 1e-6, 0.0, probs)
+        probs = np.where(edge_feats[:, :, 3] <= -1.0 + 1e-6, 0.0, probs)
+        return np.where(blocked_mask, 0.0, probs)
 
 
 def load_default_calibrated_scorer(
     neural_weight: float = 0.45,
     ckpt_path: str | Path | None = None,
+    model_version: str = "v3",
     allow_fallback: bool = True,
     allow_unsafe_pickle: bool = False,
     seed: int = 17,
     **kwargs: Any,
 ) -> GNNEdgeScorer:
-    """Load the trained PyTorch GNN scorer, falling back cleanly to physics GNN if unavailable."""
-    target = Path(ckpt_path) if ckpt_path is not None else DEFAULT_GNN_WEIGHTS_PATH
+    """Load the trained PyTorch GNN scorer (v3 terrain-aware default, v2 fallback), or physics GNN."""
+    if ckpt_path is not None:
+        target = Path(ckpt_path)
+    elif model_version == "v2":
+        target = DEFAULT_GNN_V2_WEIGHTS_PATH
+    else:
+        target = DEFAULT_GNN_V3_WEIGHTS_PATH if DEFAULT_GNN_V3_WEIGHTS_PATH.is_file() else DEFAULT_GNN_V2_WEIGHTS_PATH
     try:
         return CalibratedTorchEdgeScorer(
             target,

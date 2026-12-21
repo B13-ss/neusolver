@@ -75,7 +75,7 @@ def test_unified_api_health_demo_and_root_shim():
     h = client.get("/health")
     assert h.status_code == 200
     body = h.json()
-    assert body["version"] == __version__ == "0.7.1"
+    assert body["version"] == __version__ == "0.8.0"
     for key in ("torch_available", "gnn_weights_available", "gnn_trained", "gnn_backend", "bandit_priors_available"):
         assert key in body
 
