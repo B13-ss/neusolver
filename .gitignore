@@ -1,11 +1,30 @@
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Python / C++20
 .venv/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.py[cod]
 *.egg-info/
+*.so
+*.dylib
+*.dll
 dist/
 build/
-.env
+
+# Model weights & archives
 *.pt
 *.pth
+*.zip
+
+# Environment & credentials (never commit private keys or service accounts)
+.env
+.env.*
+!.env.example
+*serviceAccount*.json
+*service-account*.json
+firebase-adminsdk-*.json
+.aistudio/

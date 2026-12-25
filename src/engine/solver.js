@@ -1202,7 +1202,7 @@ function formatResult(result) {
     runtime_seconds: round(result.runtime_seconds, 4),
     metadata: result.metadata,
     platform: 'NeuSolver',
-    engine: 'NOVA Route v1.1.0 / Modular Multi-Modal + Intermodal Tandem + OSRM + 3D Airspace',
+    engine: 'NOVA Route v2.0.0 / Control Tower + Scenario Builder + Fleet Simulation',
     optimality_proven: false,
   };
 }
@@ -1234,7 +1234,9 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
     routing_polylines: {},
   };
 
+  let routingMs = 0;
   if (requestedRouting === 'osrm') {
+    const rStart = Date.now();
     const rRes = await resolveRouting(problem, {
       routing_provider: 'osrm',
       fetchImpl: config.osrmFetchImpl,
@@ -1242,6 +1244,7 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
       timeoutMs: config.osrmTimeoutMs,
       includeElevation: config.include_elevation === true,
     });
+    routingMs = Date.now() - rStart;
     routingContext = createRoutingContext(rRes);
     routingMeta = {
       routing_provider: rRes.provider,
@@ -1252,6 +1255,7 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
       routing_polylines: rRes.polylines ?? {},
     };
   }
+  const solveStartMs = Date.now();
 
   const rng = createRng(seed);
   const evaluator = new RouteEvaluator(problem, { useTerrain, physicsParams, routingContext });
@@ -1333,6 +1337,8 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
   const convergence = [];
   const reportEvery = Math.max(1, Math.floor(Math.max(iterations, 1) / 14));
   let iterDone = 0;
+  let improvementsCount = bestStats.vehiclesUsed > 0 ? 1 : 0;
+  let timeLimitHit = false;
 
   const pushSnapshot = (it, activeOp = 'init') => {
     const db = Math.min(dualBound, bestStats.objective || dualBound);
@@ -1363,6 +1369,8 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
       vehicles_used: bestStats.vehiclesUsed,
       operator: activeOp,
       pool_size: routePool.length,
+      improvements_count: improvementsCount,
+      elapsed_ms: Date.now() - startMs,
     };
     convergence.push(snap);
     if (onProgress) onProgress({ ...snap, routes_snapshot: routesSnapshot });
@@ -1372,7 +1380,10 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
 
   for (let it = 1; it <= iterations; it++) {
     if (isCancelled()) break;
-    if (maxRuntimeMs !== null && Date.now() - startMs >= maxRuntimeMs) break;
+    if (maxRuntimeMs !== null && Date.now() - startMs >= maxRuntimeMs) {
+      timeLimitHit = true;
+      break;
+    }
     iterDone = it;
 
     const arm = bandit.select(rng);
@@ -1418,6 +1429,7 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
       curScore = candScore;
       reward = 4.0;
       improvedBest = true;
+      improvementsCount++;
     } else if (candScore < curScore - 1e-6) {
       curRoutes = candRoutes;
       curUnassigned = candUnassigned;
@@ -1459,6 +1471,7 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
       if (spStats.objective < bestStats.objective - 1e-5) {
         bestRoutes = sp.routesMap;
         bestStats = spStats;
+        improvementsCount++;
         pushSnapshot(iterDone, 'set_partitioning');
       }
     } else {
@@ -1499,9 +1512,13 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
     totalCo2Kg += r.kg_co2 ?? 0;
   }
 
+  const solveMs = Date.now() - solveStartMs;
   const runtimeSec = (Date.now() - startMs) / 1000;
+  const initialStatus = bestUnassigned.length === 0
+    ? 'FEASIBLE'
+    : (problem.customers.length > 0 && bestUnassigned.length === problem.customers.length ? 'INFEASIBLE' : 'PARTIAL');
   const rawResult = {
-    status: bestUnassigned.length === 0 ? 'FEASIBLE' : 'PARTIAL',
+    status: initialStatus,
     objective_km_equivalent: bestStats.objective,
     total_distance_km: bestStats.distance,
     vehicles_used: bestStats.vehiclesUsed,
@@ -1510,7 +1527,14 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
     iterations: iterDone,
     runtime_seconds: runtimeSec,
     metadata: {
+      engine_version: '2.0.0',
+      seed,
       optimality_proven: false,
+      improvements_count: improvementsCount,
+      time_limit_hit: timeLimitHit,
+      max_runtime_ms: maxRuntimeMs,
+      routing_ms: routingMs,
+      solve_ms: solveMs,
       gnn_backend: 'physics-gnn-10feat',
       neural_weight: neuralWeight,
       bandit_mode: banditMode,
@@ -1542,8 +1566,14 @@ export async function solveEvrp(problem, config = {}, { onProgress = null, isCan
       gnn_edges: gnnEdges,
     },
   };
-  const formatted = formatResult(rawResult);
   const audit = auditSolution(problem, rawResult, { useTerrain, physicsParams, routingContext });
+  // Honest status: NEVER claim FEASIBLE if audit fails or customers are unassigned
+  const honestStatus = (!audit.feasible || (problem.customers.length > 0 && bestUnassigned.length === problem.customers.length))
+    ? 'INFEASIBLE'
+    : (bestUnassigned.length === 0 ? 'FEASIBLE' : 'PARTIAL');
+  rawResult.status = honestStatus;
+  const formatted = formatResult(rawResult);
+  formatted.status = honestStatus;
   formatted.audit_valid = audit.feasible;
   formatted.audit_violations = audit.violations;
   formatted.audit = audit;

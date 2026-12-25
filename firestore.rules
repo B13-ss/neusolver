@@ -57,7 +57,8 @@ service cloud.firestore {
         && data.displayName.size() >= 1
         && data.displayName.size() <= 120
         && isValidEmail(data.email)
-        && data.email == request.auth.token.email
+        && request.auth.token.email is string
+        && data.email.lower() == request.auth.token.email.lower()
         && isValidLang(data.preferredLang)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

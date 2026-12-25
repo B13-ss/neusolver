@@ -480,19 +480,36 @@
       window.NeuI18n?.applyDom();
     }
 
+    let signingIn = false;
+
     async function handleAuthCta() {
       if (currentUser) {
         window.location.href = '/studio';
         return;
       }
+      if (signingIn) return;
+      signingIn = true;
+      const heroBtn = document.getElementById('heroSignUpBtn');
+      const footerBtn = document.getElementById('footerSignUpBtn');
+      if (heroBtn) heroBtn.disabled = true;
+      if (footerBtn) footerBtn.disabled = true;
+      const errBox = document.getElementById('authFeedback');
+      if (errBox) errBox.classList.add('hidden');
+
       try {
         await signInWithGoogle();
         window.location.href = '/studio';
       } catch (err) {
-        const msg = err?.code === 'auth/popup-closed-by-user'
+        const msg = err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request'
           ? 'Sign-in cancelled.'
-          : (err?.message || 'Unable to sign in right now. Please try again on /studio.');
+          : (err?.message?.includes('INTERNAL ASSERTION')
+            ? 'Popup interrupted. Please try clicking Continue with Google once more.'
+            : (err?.message || 'Unable to sign in right now. Please try again on /studio.'));
         showAuthError(msg);
+      } finally {
+        signingIn = false;
+        if (heroBtn) heroBtn.disabled = false;
+        if (footerBtn) footerBtn.disabled = false;
       }
     }
 

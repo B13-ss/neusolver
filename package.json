@@ -1,15 +1,15 @@
 {
   "name": "neusolver",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "NOVA Route v1.1.0 — Modular Multi-Modal Logistics Studio (EV, ICE, Cargo Plane, Tandem Drone) with intermodal transshipment, OSRM road routing, 4D airspace deconfliction, no-fly zones, longitudinal physics, and independent auditing",
+  "description": "NOVA Route v2.0.0 — Global Control Tower, Scenario Builder, Fleet Manager & Live Multi-Modal Simulation Studio (EV, ICE, Cargo Plane, Tandem Drone)",
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
     "test": "node --test tests/studio.test.js",
-    "build": "node --check physics.js && node --check evrp.js && node --check server.js && node --check src/engine/models.js && node --check src/engine/physics.js && node --check src/engine/airspace.js && node --check src/engine/routing_provider.js && node --check src/engine/auditor.js && node --check src/engine/solver.js && node --check src/engine/presets.js && node --check docs/i18n.js && node --check docs/firebase-client.js && node --check tests/studio.test.js",
-    "lint": "node --check physics.js && node --check evrp.js && node --check server.js && node --check src/engine/models.js && node --check src/engine/physics.js && node --check src/engine/airspace.js && node --check src/engine/routing_provider.js && node --check src/engine/auditor.js && node --check src/engine/solver.js && node --check src/engine/presets.js && node --check docs/i18n.js && node --check docs/firebase-client.js && node --check tests/studio.test.js"
+    "build": "node --check physics.js && node --check evrp.js && node --check server.js && node --check src/engine/models.js && node --check src/engine/physics.js && node --check src/engine/airspace.js && node --check src/engine/routing_provider.js && node --check src/engine/auditor.js && node --check src/engine/solver.js && node --check src/engine/presets.js && node --check src/engine/world_catalog.js && node --check docs/i18n.js && node --check docs/firebase-client.js && node --check docs/studio/state.js && node --check docs/studio/simulation.js && node --check docs/studio/builder.js && node --check docs/studio/map-view.js && node --check docs/studio/charts.js && node --check docs/studio/panels.js && node --check docs/studio/app.js && node --check tests/studio.test.js",
+    "lint": "node --check physics.js && node --check evrp.js && node --check server.js && node --check src/engine/models.js && node --check src/engine/physics.js && node --check src/engine/airspace.js && node --check src/engine/routing_provider.js && node --check src/engine/auditor.js && node --check src/engine/solver.js && node --check src/engine/presets.js && node --check src/engine/world_catalog.js && node --check docs/i18n.js && node --check docs/firebase-client.js && node --check docs/studio/state.js && node --check docs/studio/simulation.js && node --check docs/studio/builder.js && node --check docs/studio/map-view.js && node --check docs/studio/charts.js && node --check docs/studio/panels.js && node --check docs/studio/app.js && node --check tests/studio.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

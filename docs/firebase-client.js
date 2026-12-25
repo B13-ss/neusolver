@@ -1,13 +1,14 @@
-import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
-} from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
+} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {
   getFirestore,
+  initializeFirestore,
   collection,
   doc,
   getDoc,
@@ -21,7 +22,7 @@ import {
   where,
   limit,
   serverTimestamp,
-} from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 export const OperationType = Object.freeze({
   CREATE: 'create',
@@ -36,6 +37,8 @@ const SUPPORTED_LANGS = new Set(['en', 'ar', 'fr', 'de', 'es', 'zh']);
 const ID_PATTERN = /^[a-zA-Z0-9_\-]+$/;
 
 let _readyPromise = null;
+let _signInPromise = null;
+const _profilePromises = new Map();
 let _app = null;
 let _auth = null;
 let _db = null;
@@ -83,11 +86,19 @@ export function handleFirestoreError(error, operationType, path) {
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection(db) {
+async function testConnection(db, attempt = 0) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('the client is offline')) {
+      if (attempt < 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return testConnection(db, attempt + 1);
+      }
       console.error('Please check your Firebase configuration.');
     }
   }
@@ -101,9 +112,24 @@ export async function initFirebase() {
       throw new Error(`Failed to load Firebase config (HTTP ${resp.status})`);
     }
     const cfg = await resp.json();
+    if (!cfg?.projectId || !cfg?.apiKey || !cfg?.firestoreDatabaseId) {
+      throw new Error('Incomplete Firebase configuration (missing projectId, apiKey, or firestoreDatabaseId).');
+    }
     _app = getApps().length ? getApp() : initializeApp(cfg);
     _auth = getAuth(_app);
-    _db = getFirestore(_app, cfg.firestoreDatabaseId);
+    try {
+      _db = initializeFirestore(
+        _app,
+        {
+          experimentalForceLongPolling: true,
+          experimentalLongPollingOptions: { timeoutSeconds: 20 },
+          useFetchStreams: false,
+        },
+        cfg.firestoreDatabaseId,
+      );
+    } catch (_err) {
+      _db = getFirestore(_app, cfg.firestoreDatabaseId);
+    }
     _provider = new GoogleAuthProvider();
     _provider.setCustomParameters({ prompt: 'select_account' });
     if (typeof window !== 'undefined') {
@@ -111,6 +137,9 @@ export async function initFirebase() {
     }
     return { app: _app, auth: _auth, db: _db, provider: _provider };
   })();
+  _readyPromise.catch(() => {
+    _readyPromise = null;
+  });
   return _readyPromise;
 }
 
@@ -120,51 +149,75 @@ export async function watchAuth(callback) {
 }
 
 export async function signInWithGoogle() {
-  const { auth, provider } = await initFirebase();
-  const result = await signInWithPopup(auth, provider);
-  await ensureUserProfile(result.user);
-  return result.user;
+  if (_signInPromise) return _signInPromise;
+  _signInPromise = (async () => {
+    const { auth, provider } = await initFirebase();
+    try {
+      const result = await signInWithPopup(auth, provider);
+      await result.user.getIdToken(true);
+      return result.user;
+    } finally {
+      _signInPromise = null;
+    }
+  })();
+  return _signInPromise;
 }
 
 export async function logOut() {
+  _profilePromises.clear();
   const { auth } = await initFirebase();
   return signOut(auth);
 }
 
 export async function ensureUserProfile(user, preferredLang) {
   if (!user?.uid || !user?.email) return null;
-  const { db } = await initFirebase();
-  const path = `users/${user.uid}`;
-  const ref = doc(db, 'users', user.uid);
-  const lang = sanitizeLang(preferredLang ?? window.NeuI18n?.getLang?.() ?? 'en');
-  const displayName = String(user.displayName || user.email.split('@')[0] || 'User').trim().slice(0, 120);
-  const email = String(user.email).trim().slice(0, 254);
+  if (_profilePromises.has(user.uid)) {
+    return _profilePromises.get(user.uid);
+  }
 
+  const task = (async () => {
+    const { db } = await initFirebase();
+    await user.getIdToken(false);
+    const path = `users/${user.uid}`;
+    const ref = doc(db, 'users', user.uid);
+    const lang = sanitizeLang(preferredLang ?? window.NeuI18n?.getLang?.() ?? 'en');
+    const displayName = String(user.displayName || user.email.split('@')[0] || 'User').trim().slice(0, 120) || 'User';
+    const email = String(user.email).trim().toLowerCase().slice(0, 254);
+
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          uid: user.uid,
+          displayName,
+          email,
+          preferredLang: lang,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return { uid: user.uid, displayName, email, preferredLang: lang };
+      }
+      const data = snap.data();
+      if (data.displayName !== displayName || String(data.email || '').toLowerCase() !== email) {
+        await updateDoc(ref, {
+          displayName,
+          email,
+          preferredLang: sanitizeLang(data.preferredLang || lang),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return data;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  })();
+
+  _profilePromises.set(user.uid, task);
   try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        uid: user.uid,
-        displayName,
-        email,
-        preferredLang: lang,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      return { uid: user.uid, displayName, email, preferredLang: lang };
-    }
-    const data = snap.data();
-    if (data.displayName !== displayName || data.email !== email) {
-      await updateDoc(ref, {
-        displayName,
-        email,
-        preferredLang: sanitizeLang(data.preferredLang || lang),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    return data;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    return await task;
+  } catch (err) {
+    _profilePromises.delete(user.uid);
+    throw err;
   }
 }
 

@@ -20,12 +20,16 @@ import {
 } from '../physics.js';
 
 import {
+  WORLD_CITIES,
   auditSolution,
   bearingDeg,
+  buildCustomCorridorProblem,
+  buildVehicleTemplate,
   clearRoutingCache,
   computeArcPhysics,
   detectAirspaceConflicts,
   detectNoFlyViolations,
+  findCity,
   flightLevelForBearing,
   getEffectiveBatteryKwh,
   getPresetScenarios,
@@ -39,6 +43,17 @@ import {
   solveEvrp,
   solveMilp,
 } from '../evrp.js';
+
+import {
+  VEHICLE_TYPE_ICONS,
+  computeMarkerSpreadOffsets,
+  findBestShowcaseTime,
+  formatSimClock,
+  generateTimeTicks,
+  getFleetStateAtTime,
+  getMaxSimulationTime,
+  getVehicleStateAtTime,
+} from '../docs/studio/simulation.js';
 
 import { app } from '../server.js';
 
@@ -260,7 +275,7 @@ test('live Express HTTP API endpoints (/health, /v1/terrain_physics, /v1/neuro_g
     // Health
     const health = await (await fetch(`${base}/health`)).json();
     assert.equal(health.status, 'ok');
-    assert.equal(health.version, '1.1.0');
+    assert.equal(health.version, '2.0.0');
     assert.ok(health.features.includes('terrain_physics'));
     assert.ok(health.features.includes('neuro_guidance'));
     assert.ok(health.features.includes('multimodal_fleet'));
@@ -269,6 +284,11 @@ test('live Express HTTP API endpoints (/health, /v1/terrain_physics, /v1/neuro_g
     assert.ok(health.features.includes('intermodal_transshipment'));
     assert.ok(health.features.includes('tandem_drone_sync'));
     assert.ok(health.features.includes('osrm_routing_adapter'));
+    assert.ok(health.features.includes('world_scenario_builder'));
+    assert.ok(health.features.includes('independent_fleet_manager'));
+    assert.ok(health.features.includes('live_vehicle_simulation'));
+    assert.ok(health.features.includes('honest_feasibility_status'));
+    assert.ok(health.limits && health.limits.max_customers >= 100);
 
     // Presets
     const presetsResp = await (await fetch(`${base}/v1/presets`)).json();
@@ -699,5 +719,299 @@ test('OSRM routing adapter handles mocked live response, LRU cache, and offline 
   assert.equal(offlineRes.fallback_used, true);
   assert.ok(offlineRes.fallback_reason.includes('offline'));
   assert.ok(offlineRes.arcs['D_A->C_B'].km > 25 && offlineRes.arcs['D_A->C_B'].km < 35);
+});
+
+// ---------------------------------------------------------------------------
+// NeuSolver 2.0 Acceptance Tests (World Builder, Fleet, Simulation, Honesty)
+// ---------------------------------------------------------------------------
+
+test('v2 acceptance 1-2: world catalog supports Tunisia origin and Japan destination', async () => {
+  assert.ok(WORLD_CITIES.length >= 30);
+  const tun = findCity('TN_TUN');
+  const tyo = findCity('JP_TYO');
+  assert.equal(tun.country, 'Tunisia');
+  assert.equal(tyo.country, 'Japan');
+
+  const prob = buildCustomCorridorProblem({
+    origin: 'TN_TUN',
+    destination: 'JP_TYO',
+    extraStops: 2,
+    fleetCounts: { ev_truck: 1, ice_truck: 1, cargo_plane: 1, drone: 1 },
+    seed: 2026,
+  });
+  assert.equal(prob.depot.id, 'DEP_TN_TUN');
+  assert.ok(prob.customers.some((c) => c.id === 'DST_JP_TYO'));
+  const { formatted } = await solveEvrp(prob, { iterations: 40, seed: 2026 });
+  assert.equal(formatted.metadata.engine_version, '2.0.0');
+  assert.ok(Number.isFinite(formatted.metadata.routing_ms));
+  assert.ok(Number.isFinite(formatted.metadata.solve_ms));
+  assert.equal(formatted.audit_valid, true, `Tunis->Tokyo audit violations: ${formatted.audit_violations.join('; ')}`);
+  assert.ok(['FEASIBLE', 'PARTIAL'].includes(formatted.status));
+});
+
+test('v2 acceptance 3-6: +10 delivery stops, +3 EV trucks, +2 cargo planes, +5 drones', async () => {
+  const prob = buildCustomCorridorProblem({
+    origin: 'TN_TUN',
+    destination: 'JP_TYO',
+    extraStops: 10,
+    fleetCounts: { ev_truck: 3, ice_truck: 0, cargo_plane: 2, drone: 5 },
+    seed: 77,
+  });
+  assert.ok(prob.customers.length >= 11, `Expected >=11 customers (1 dest + 10 stops), got ${prob.customers.length}`);
+  assert.equal(prob.vehicles.filter((v) => v.mode === 'ev_truck').length, 3);
+  assert.equal(prob.vehicles.filter((v) => v.mode === 'cargo_plane').length, 2);
+  assert.equal(prob.vehicles.filter((v) => v.mode === 'drone').length, 5);
+  assert.deepEqual(
+    prob.vehicles.map((v) => v.id),
+    ['EV-001', 'EV-002', 'EV-003', 'AIR-001', 'AIR-002', 'DRN-001', 'DRN-002', 'DRN-003', 'DRN-004', 'DRN-005'],
+  );
+
+  const { formatted } = await solveEvrp(prob, { iterations: 40, seed: 77 });
+  assert.ok(formatted.audit_valid, `Violations: ${formatted.audit_violations.join('; ')}`);
+  assert.equal(formatted.metadata.seed, 77);
+  assert.equal(typeof formatted.metadata.improvements_count, 'number');
+  assert.equal(typeof formatted.metadata.time_limit_hit, 'boolean');
+});
+
+test('v2 acceptance 7: customize individual vehicle specs (capacity, speed, range, home_node_id)', () => {
+  const customEv = buildVehicleTemplate('ev_truck', 9, {
+    id: 'EV-CUSTOM-9',
+    capacity: 175,
+    speed_kmph: 92,
+    battery_kwh: 410,
+    home_node_id: 'DEP_TN_TUN',
+  });
+  const customPlane = buildVehicleTemplate('cargo_plane', 4, {
+    id: 'AIR-CUSTOM-4',
+    capacity: 310,
+    cruise_speed_kmph: 890,
+    max_range_km: 13200,
+    home_node_id: 'APT_TN_TUN',
+  });
+  const prob = buildCustomCorridorProblem({
+    origin: 'TN_TUN',
+    destination: 'IT_ROM',
+    extraStops: 2,
+    customVehicles: [customEv, customPlane],
+  });
+  const ev = prob.vehicles.find((v) => v.id === 'EV-CUSTOM-9');
+  const plane = prob.vehicles.find((v) => v.id === 'AIR-CUSTOM-4');
+  assert.equal(ev.capacity, 175);
+  assert.equal(ev.speed_kmph, 92);
+  assert.equal(ev.battery_kwh, 410);
+  assert.equal(ev.home_node_id, 'DEP_TN_TUN');
+  assert.equal(plane.capacity, 310);
+  assert.equal(plane.speed_kmph, 890);
+  assert.equal(plane.max_range_km, 13200);
+  assert.equal(plane.home_node_id, 'APT_TN_TUN');
+});
+
+test('v2 acceptance 8: unique per-vehicle icons and live time-based simulation interpolation', async () => {
+  assert.equal(VEHICLE_TYPE_ICONS.ev_truck, '🚚');
+  assert.equal(VEHICLE_TYPE_ICONS.ice_truck, '🚛');
+  assert.equal(VEHICLE_TYPE_ICONS.cargo_plane, '✈️');
+  assert.equal(VEHICLE_TYPE_ICONS.drone, '🚁');
+
+  const eurasia = makeEurasiaCorridorInstance();
+  const { formatted } = await solveEvrp(eurasia, { iterations: 40, seed: 2026 });
+  const maxT = getMaxSimulationTime(formatted);
+  assert.ok(maxT > 30);
+  assert.equal(formatSimClock(0), '00:00');
+  assert.equal(formatSimClock(1505), 'D2 01:05');
+
+  const t0 = getFleetStateAtTime(eurasia, formatted, 0);
+  assert.equal(t0.length, eurasia.vehicles.length);
+  const ids = new Set(t0.map((v) => v.id));
+  assert.equal(ids.size, eurasia.vehicles.length, 'every vehicle must have a unique identity');
+  assert.ok(t0.every((v) => ['ready', 'idle', 'holding'].includes(v.status)));
+
+  const tEnd = getFleetStateAtTime(eurasia, formatted, maxT + 10);
+  const activeRouteIds = Object.keys(formatted.routes);
+  for (const vid of activeRouteIds) {
+    const endState = tEnd.find((v) => v.id === vid);
+    assert.equal(endState.status, 'completed');
+    assert.equal(endState.progressPct, 100);
+  }
+
+  // Sample midpoint of an active vehicle route to verify en_route interpolation
+  const sampleVid = activeRouteIds[0];
+  const sampleRoute = formatted.routes[sampleVid];
+  const firstLegDep = Number(sampleRoute.events[0].departure_min ?? 0);
+  const firstLegArr = Number(sampleRoute.events[1].arrival_min ?? firstLegDep);
+  if (firstLegArr > firstLegDep + 1) {
+    const midT = (firstLegDep + firstLegArr) / 2;
+    const veh = eurasia.vehicles.find((v) => v.id === sampleVid);
+    const mid = getVehicleStateAtTime(veh, sampleRoute, eurasia, formatted, midT);
+    assert.equal(mid.status, 'en_route');
+    assert.ok(mid.legProgress > 0.2 && mid.legProgress < 0.8);
+    assert.ok(Number.isFinite(mid.lat) && Number.isFinite(mid.lon));
+  }
+});
+
+test('v2 acceptance 9 & 12: capacity/range enforcement and honest INFEASIBLE status', async () => {
+  // Demand far exceeds vehicle capacity -> must NOT claim FEASIBLE
+  const overloaded = problemFromDict({
+    coord_mode: 'latlon',
+    depot: { id: 'D0', lat: 36.8, lon: 10.18, kind: 'depot', due_time: 1440 },
+    customers: [{ id: 'C_HEAVY', lat: 36.9, lon: 10.25, kind: 'customer', demand: 999, due_time: 1440 }],
+    stations: [],
+    vehicles: [buildVehicleTemplate('ev_truck', 1, { capacity: 100, battery_kwh: 200, max_route_minutes: 1440 })],
+  });
+  const { formatted: overRes } = await solveEvrp(overloaded, { iterations: 20, seed: 11 });
+  assert.notEqual(overRes.status, 'FEASIBLE');
+  assert.equal(overRes.status, 'INFEASIBLE');
+  assert.ok(overRes.unassigned_customers.includes('C_HEAVY'));
+
+  // Drone range exceeded -> must NOT claim FEASIBLE
+  const outOfRange = problemFromDict({
+    coord_mode: 'latlon',
+    depot: { id: 'D0', lat: 36.8, lon: 10.18, kind: 'depot', due_time: 1440 },
+    customers: [{ id: 'C_FAR', lat: 40.0, lon: 12.0, kind: 'customer', demand: 2, required_mode: 'drone', due_time: 1440 }],
+    stations: [],
+    vehicles: [buildVehicleTemplate('drone', 1, { capacity: 10, max_range_km: 25, max_route_minutes: 1440 })],
+  });
+  const { formatted: rangeRes } = await solveEvrp(outOfRange, { iterations: 20, seed: 11 });
+  assert.notEqual(rangeRes.status, 'FEASIBLE');
+  assert.equal(rangeRes.status, 'INFEASIBLE');
+  assert.ok(rangeRes.unassigned_customers.includes('C_FAR'));
+});
+
+test('v2 acceptance 11: deterministic seed reproducibility', async () => {
+  const prob = buildCustomCorridorProblem({
+    origin: 'TN_TUN',
+    destination: 'FR_PAR',
+    extraStops: 6,
+    fleetCounts: { ev_truck: 2, ice_truck: 1, cargo_plane: 1, drone: 1 },
+    seed: 12345,
+  });
+  const r1 = (await solveEvrp(prob, { iterations: 40, seed: 12345 })).formatted;
+  const r2 = (await solveEvrp(prob, { iterations: 40, seed: 12345 })).formatted;
+  assert.equal(r1.objective_km_equivalent, r2.objective_km_equivalent);
+  assert.equal(r1.total_distance_km, r2.total_distance_km);
+  assert.deepEqual(
+    Object.keys(r1.routes).sort(),
+    Object.keys(r2.routes).sort(),
+  );
+  for (const vid of Object.keys(r1.routes)) {
+    assert.deepEqual(r1.routes[vid].customer_order, r2.routes[vid].customer_order);
+  }
+});
+
+test('v2 acceptance 10: HTTP /v1/world_catalog, /v1/scenarios/generate, telemetry, and 422 limits', async () => {
+  const srv = http.createServer(app);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const cat = await (await fetch(`${base}/v1/world_catalog`)).json();
+    assert.ok(Array.isArray(cat.cities) && cat.cities.some((c) => c.id === 'TN_TUN'));
+    assert.ok(cat.cities.some((c) => c.id === 'JP_TYO'));
+
+    const genResp = await fetch(`${base}/v1/scenarios/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        origin: 'TN_TUN',
+        destination: 'JP_TYO',
+        extra_stops: 5,
+        fleet_counts: { ev_truck: 2, ice_truck: 1, cargo_plane: 1, drone: 2 },
+        seed: 2026,
+      }),
+    });
+    assert.equal(genResp.status, 200);
+    const gen = await genResp.json();
+    assert.equal(gen.problem.depot.id, 'DEP_TN_TUN');
+    assert.ok(gen.problem.customers.some((c) => c.id === 'DST_JP_TYO'));
+
+    // Input limit guard -> HTTP 422 when customers > 150
+    const tooManyCustomers = Array.from({ length: 151 }, (_, i) => ({
+      id: `C${i}`,
+      x: i,
+      y: 0,
+      demand: 1,
+    }));
+    const limitResp = await fetch(`${base}/v1/solve_evrp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        problem: {
+          depot: { id: 'D0', x: 0, y: 0 },
+          customers: tooManyCustomers,
+          stations: [],
+          vehicles: [{ id: 'V1', mode: 'ev_truck', capacity: 500, battery_kwh: 500 }],
+        },
+        iterations: 10,
+      }),
+    });
+    assert.equal(limitResp.status, 422);
+
+    // Max runtime & telemetry returned by /v1/solve_evrp
+    const solveResp = await fetch(`${base}/v1/solve_evrp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        problem: gen.problem,
+        iterations: 30,
+        max_runtime_ms: 5000,
+        seed: 2026,
+      }),
+    });
+    assert.equal(solveResp.status, 200);
+    const solved = await solveResp.json();
+    assert.equal(solved.metadata.engine_version, '2.0.0');
+    assert.equal(solved.metadata.max_runtime_ms, 5000);
+    assert.equal(solved.metadata.seed, 2026);
+    assert.ok(Number.isFinite(solved.metadata.solve_ms));
+    assert.ok(Number.isFinite(solved.metadata.routing_ms));
+    assert.equal(typeof solved.metadata.improvements_count, 'number');
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
+
+test('v2.1 simulation helper: findBestShowcaseTime picks an active multi-modal timestamp', async () => {
+  assert.equal(findBestShowcaseTime(null, null), 0);
+  const eurasia = makeEurasiaCorridorInstance();
+  const { formatted } = await solveEvrp(eurasia, { iterations: 40, seed: 2026 });
+  const bestT = findBestShowcaseTime(eurasia, formatted);
+  assert.ok(bestT > 0, `expected bestT > 0, got ${bestT}`);
+  assert.ok(bestT < getMaxSimulationTime(formatted));
+  const fleet = getFleetStateAtTime(eurasia, formatted, bestT);
+  const activeCount = fleet.filter((v) => ['en_route', 'serving', 'charging', 'refueling'].includes(v.status)).length;
+  assert.ok(activeCount >= 2, `expected at least 2 simultaneously active vehicles, got ${activeCount}`);
+});
+
+test('v2.1 simulation helper: computeMarkerSpreadOffsets separates co-located vehicle badges', () => {
+  const single = computeMarkerSpreadOffsets([{ id: 'V1', px: 100, py: 100 }]);
+  assert.deepEqual(single.get('V1'), { dx: 0, dy: 0, stacked: false });
+
+  const clustered = computeMarkerSpreadOffsets([
+    { id: 'A', px: 200, py: 200 },
+    { id: 'B', px: 204, py: 202 },
+    { id: 'C', px: 198, py: 205 },
+    { id: 'D', px: 200, py: 200 },
+    { id: 'FAR', px: 600, py: 400 },
+  ], 42, 30);
+  assert.equal(clustered.get('FAR').stacked, false);
+  assert.deepEqual({ dx: clustered.get('FAR').dx, dy: clustered.get('FAR').dy }, { dx: 0, dy: 0 });
+  const coords = ['A', 'B', 'C', 'D'].map((id) => {
+    const o = clustered.get(id);
+    assert.equal(o.stacked, true);
+    return `${o.dx},${o.dy}`;
+  });
+  assert.equal(new Set(coords).size, 4, 'all 4 co-located markers must receive distinct spread offsets');
+});
+
+test('v2.1 simulation helper: generateTimeTicks returns bounded, monotonically increasing ticks', () => {
+  const ticks = generateTimeTicks(1800, 6);
+  assert.equal(ticks.length, 6);
+  assert.equal(ticks[0].pct, 0);
+  assert.equal(ticks[ticks.length - 1].pct, 100);
+  assert.equal(ticks[0].label, '00:00');
+  for (let i = 1; i < ticks.length; i++) {
+    assert.ok(ticks[i].min > ticks[i - 1].min);
+    assert.ok(ticks[i].pct > ticks[i - 1].pct);
+    assert.ok(typeof ticks[i].label === 'string' && ticks[i].label.length >= 5);
+  }
 });
 

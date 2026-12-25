@@ -71,3 +71,11 @@ export {
   makeIntermodalTandemInstance,
   getPresetScenarios,
 } from './src/engine/presets.js';
+
+export {
+  WORLD_CITIES,
+  CITY_BY_ID,
+  findCity,
+  buildVehicleTemplate,
+  buildCustomCorridorProblem,
+} from './src/engine/world_catalog.js';

@@ -7,7 +7,9 @@ import express from 'express';
 import cors from 'cors';
 import { WebSocketServer } from 'ws';
 import {
+  WORLD_CITIES,
   auditSolution,
+  buildCustomCorridorProblem,
   computeProblemGuidance,
   detectAirspaceConflicts,
   getPresetScenarios,
@@ -31,9 +33,27 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = '0.0.0.0';
-const VERSION = '1.1.0';
+const VERSION = '2.0.0';
 const JOB_TTL_MS = 15 * 60 * 1000;
 const MAX_JOBS = 100;
+const MAX_ACTIVE_JOBS = 4;
+const MAX_CONCURRENT_SOLVES = 8;
+const MAX_CUSTOMERS = 150;
+const MAX_VEHICLES = 40;
+const MAX_STATIONS = 80;
+let activeSolves = 0;
+
+function validateProblemLimits(problem) {
+  if (problem.customers.length > MAX_CUSTOMERS) {
+    throw new Error(`Instance has ${problem.customers.length} customers; limit is ${MAX_CUSTOMERS}.`);
+  }
+  if (problem.vehicles.length > MAX_VEHICLES) {
+    throw new Error(`Instance has ${problem.vehicles.length} vehicles; limit is ${MAX_VEHICLES}.`);
+  }
+  if (problem.stations.length > MAX_STATIONS) {
+    throw new Error(`Instance has ${problem.stations.length} stations/hubs; limit is ${MAX_STATIONS}.`);
+  }
+}
 
 const BANDIT_PRIORS_PATH = path.join(__dirname, 'data', 'bandit_priors.json');
 const JOBS = new Map();
@@ -98,6 +118,14 @@ app.get('/health', (_req, res) => {
     bandit_priors_available: fs.existsSync(BANDIT_PRIORS_PATH),
     bandit_priors_count: Object.keys(priors).length,
     active_jobs: [...JOBS.values()].filter((j) => j.status === 'RUNNING').length,
+    active_solves: activeSolves,
+    limits: {
+      max_active_jobs: MAX_ACTIVE_JOBS,
+      max_concurrent_solves: MAX_CONCURRENT_SOLVES,
+      max_customers: MAX_CUSTOMERS,
+      max_vehicles: MAX_VEHICLES,
+      max_stations: MAX_STATIONS,
+    },
     features: [
       'sse_stream',
       'websocket_stream',
@@ -124,6 +152,10 @@ app.get('/health', (_req, res) => {
       'tandem_drone_sync',
       'osrm_routing_adapter',
       'no_fly_zones',
+      'world_scenario_builder',
+      'independent_fleet_manager',
+      'live_vehicle_simulation',
+      'honest_feasibility_status',
     ],
   });
 });
@@ -133,6 +165,20 @@ app.get('/v1/presets', (_req, res) => {
     res.json({ presets: Object.values(getPresetScenarios()) });
   } catch (err) {
     res.status(500).json({ detail: err.message });
+  }
+});
+
+app.get('/v1/world_catalog', (_req, res) => {
+  res.json({ cities: WORLD_CITIES, count: WORLD_CITIES.length });
+});
+
+app.post('/v1/scenarios/generate', (req, res) => {
+  try {
+    const problem = buildCustomCorridorProblem(req.body ?? {});
+    validateProblemLimits(problem);
+    res.json({ problem });
+  } catch (err) {
+    res.status(422).json({ detail: err.message });
   }
 });
 
@@ -284,21 +330,36 @@ app.post('/v1/solve_milp', (req, res) => {
 });
 
 app.post('/v1/solve_evrp', async (req, res) => {
+  if (activeSolves >= MAX_CONCURRENT_SOLVES) {
+    res.status(429).json({ detail: `Solver saturated (${activeSolves}/${MAX_CONCURRENT_SOLVES} active solves). Retry shortly.` });
+    return;
+  }
+  let entered = false;
   try {
     const body = req.body ?? {};
     const problem = problemFromDict(body.problem);
+    validateProblemLimits(problem);
+    activeSolves++;
+    entered = true;
     const { formatted } = await solveEvrp(problem, body);
     res.json(formatted);
   } catch (err) {
     res.status(422).json({ detail: err.message });
+  } finally {
+    if (entered) activeSolves = Math.max(0, activeSolves - 1);
   }
 });
 
 app.post('/v1/solve_evrp/stream', async (req, res) => {
+  if (activeSolves >= MAX_CONCURRENT_SOLVES) {
+    res.status(429).json({ detail: `Solver saturated (${activeSolves}/${MAX_CONCURRENT_SOLVES} active solves). Retry shortly.` });
+    return;
+  }
   let problem;
   const body = req.body ?? {};
   try {
     problem = problemFromDict(body.problem);
+    validateProblemLimits(problem);
   } catch (err) {
     res.status(422).json({ detail: err.message });
     return;
@@ -310,8 +371,11 @@ app.post('/v1/solve_evrp/stream', async (req, res) => {
   res.flushHeaders?.();
 
   let cancelled = false;
-  req.on('close', () => { cancelled = true; });
+  res.on('close', () => {
+    if (!res.writableEnded) cancelled = true;
+  });
 
+  activeSolves++;
   try {
     const { formatted } = await solveEvrp(problem, body, {
       isCancelled: () => cancelled,
@@ -329,16 +393,23 @@ app.post('/v1/solve_evrp/stream', async (req, res) => {
       res.write(`event: error\ndata: ${JSON.stringify({ message: err.message })}\n\n`);
     }
   } finally {
+    activeSolves = Math.max(0, activeSolves - 1);
     res.end();
   }
 });
 
 app.post('/v1/solve_evrp/async', (req, res) => {
   pruneJobs();
+  const runningJobs = [...JOBS.values()].filter((j) => j.status === 'RUNNING' || j.status === 'CANCELLING').length;
+  if (runningJobs >= MAX_ACTIVE_JOBS) {
+    res.status(429).json({ detail: `Too many active async jobs (${runningJobs}/${MAX_ACTIVE_JOBS}). Wait or cancel an existing job.` });
+    return;
+  }
   let problem;
   const body = req.body ?? {};
   try {
     problem = problemFromDict(body.problem);
+    validateProblemLimits(problem);
   } catch (err) {
     res.status(422).json({ detail: err.message });
     return;
@@ -357,6 +428,7 @@ app.post('/v1/solve_evrp/async', (req, res) => {
   JOBS.set(jobId, job);
 
   setImmediate(async () => {
+    activeSolves++;
     try {
       const { formatted } = await solveEvrp(problem, body, {
         isCancelled: () => job.cancelled,
@@ -369,6 +441,8 @@ app.post('/v1/solve_evrp/async', (req, res) => {
     } catch (err) {
       job.error = err.message;
       job.status = 'FAILED';
+    } finally {
+      activeSolves = Math.max(0, activeSolves - 1);
     }
   });
 
@@ -434,13 +508,14 @@ app.get('/v1/demo', async (req, res) => {
 
 // Serve static assets, examples, benchmarks, data, and two web apps (/ showcase, /studio workbench)
 app.get('/firebase-applet-config.json', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, 'firebase-applet-config.json'));
 });
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use('/examples', express.static(path.join(__dirname, 'examples')));
 app.use('/benchmarks', express.static(path.join(__dirname, 'benchmarks')));
 app.use('/data', express.static(path.join(__dirname, 'data')));
-app.use(express.static(path.join(__dirname, 'docs'), { index: false }));
+app.use(express.static(path.join(__dirname, 'docs'), { index: false, redirect: false }));
 
 app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'docs', 'landing.html'));
@@ -470,18 +545,30 @@ wss.on('connection', (ws) => {
         return;
       }
       if (started) return;
+      if (activeSolves >= MAX_CONCURRENT_SOLVES) {
+        if (ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'error', data: { message: 'Solver saturated; retry shortly.' } }));
+        }
+        return;
+      }
       started = true;
       const problem = problemFromDict(msg.problem);
-      const { formatted } = await solveEvrp(problem, msg, {
-        isCancelled: () => cancelled,
-        onProgress: (ev) => {
-          if (!cancelled && ws.readyState === 1 && ws.bufferedAmount < 1_000_000) {
-            ws.send(JSON.stringify({ type: 'progress', data: ev }));
-          }
-        },
-      });
-      if (!cancelled && ws.readyState === 1) {
-        ws.send(JSON.stringify({ type: 'result', data: formatted }));
+      validateProblemLimits(problem);
+      activeSolves++;
+      try {
+        const { formatted } = await solveEvrp(problem, msg, {
+          isCancelled: () => cancelled,
+          onProgress: (ev) => {
+            if (!cancelled && ws.readyState === 1 && ws.bufferedAmount < 1_000_000) {
+              ws.send(JSON.stringify({ type: 'progress', data: ev }));
+            }
+          },
+        });
+        if (!cancelled && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'result', data: formatted }));
+        }
+      } finally {
+        activeSolves = Math.max(0, activeSolves - 1);
       }
     } catch (err) {
       if (ws.readyState === 1) {
